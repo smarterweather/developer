@@ -12629,15 +12629,18 @@ components:
           type: [string, "null"]
           description: |
             Census place GEOID. Same key as the v2 basemap tile `id`.
-            Present on place results; the 5-digit county FIPS geoid on
-            `county` rows (the `us_counties` feature id); the ICAO id on
-            `station` rows; omitted for ZIP results.
+            Present on place results that are Census places; absent for a
+            named community that is not a Census place, which carries
+            `id`. The 5-digit county FIPS geoid on `county` rows (the
+            `us_counties` feature id); the ICAO id on `station` rows;
+            omitted for ZIP results.
           example: "1714000"
         id:
           type: string
           description: |
             Stable row id for address and POI hits (and some place
-            rows). Omitted when the result has no id.
+            rows: `gnis:<feature_id>` on a named community that is not
+            a Census place). Omitted when the result has no id.
           example: "addr:123-main-st-naperville-il"
         title:
           type: string
