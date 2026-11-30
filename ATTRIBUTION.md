@@ -2382,7 +2382,7 @@ Time zone boundaries.
 
 ### U.S. Geological Survey (GNIS, PAD-US 4.1, GMTED2010)
 
-Place codes (GNIS), park boundaries (PAD-US 4.1) and the terrain heights behind the GOES true color Rayleigh correction (GMTED2010).
+Place codes and the names and points of unincorporated communities (GNIS), park boundaries (PAD-US 4.1) and the terrain heights behind the GOES true color Rayleigh correction (GMTED2010).
 
 - License: Public domain (U.S. Government work)
 - Terms: https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits
