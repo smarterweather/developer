@@ -198,7 +198,7 @@ WWW-Authenticate: Bearer realm="api.smarterweather.com"
   "next_steps": {
     "recommended": "device_flow",
     "device_flow": {
-      "href": "https://developers.smarterweather.com/quickstart?utm_campaign=401&utm_medium=problem-json&utm_source=api#device-flow",
+      "href": "https://developers.smarterweather.com/agents?utm_campaign=401&utm_medium=problem-json&utm_source=api#device-flow",
       "description": "Human present: run the `command` below. It shows the human a verification URL and code, writes SMARTERWEATHER_API_KEY to ./.env (0600, gitignored), and prints only a key prefix. Without Node: device grant at the endpoints below, then POST api_keys_endpoint and write only the response's key field to .env as a SMARTERWEATHER_API_KEY= line (e.g. pipe through jq -r .key). Never print the key or access token.",
       "command": "npx -y @smarterweather/mcp-onboarding@latest login",
       "client_id": "k2h05BUoTP393zcD",
