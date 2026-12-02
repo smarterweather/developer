@@ -11412,10 +11412,35 @@ components:
             to this many decimals before it is compared with the bounds.
             Absent: the stored value is compared.
           example: 1
+        kind:
+          type: string
+          description: |
+            `ordinal`: the cited page orders the entries by severity
+            (`direction` says which end is the most severe), so a value
+            may be scored by its entry's rank. Absent: the set is reference
+            levels or phases and says nothing about severity. New values
+            may be added.
+          example: ordinal
+        direction:
+          type: string
+          description: |
+            Which end of an `ordinal` set is the most severe: `ascending`
+            (the last entry; worse as the value rises) or `descending` (the
+            first entry; worse as the value falls, as flight categories on
+            visibility). Entries are in ascending bound order either way.
+            Absent on an ordinal set: ascending. New values may be added.
+          example: descending
+        chart_rules:
+          type: boolean
+          description: |
+            `false` when a chart draws none of the set's bounds as
+            reference rules (a scale too dense to read as lines). Absent:
+            true. The set classifies values either way.
+          example: false
         entries:
           type: array
           minItems: 2
-          maxItems: 12
+          maxItems: 16
           items:
             type: object
             additionalProperties: false
