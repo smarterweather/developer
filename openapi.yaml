@@ -3447,9 +3447,9 @@ paths:
       summary: Typeahead-style location lookup.
       description: |
         Returns up to `count` location candidates whose names match the
-        partial `input` string. Designed for client-side typeahead
-        widgets: lookups use a prefix index, so latency stays low as you
-        type.
+        partial `input` string. Built for type-ahead: lookups use a
+        prefix index, so latency stays low as you type. Call it from
+        your backend, never from browser code that holds your key.
 
         ### Caching
 
