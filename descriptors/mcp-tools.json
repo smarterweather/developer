@@ -2589,6 +2589,13 @@
               "type": "string"
             }
           },
+          "isolines": {
+            "description": "Map: line sets over the layers (isobars, isotherms), at most 2: a standard_name (a select layer's own source, else the finest step reaching at), a product id or <product id>:<name>.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "location": {
             "description": "Map center or sounding place: place text, ZIP or `lat,lon`; not with bbox.",
             "type": "string"
@@ -2975,7 +2982,7 @@
         "type": "object",
         "properties": {
           "layers": {
-            "description": "Map: each layer drawn, with its valid time or why it was skipped.",
+            "description": "Map: each layer drawn, with its valid time or why it was skipped (a line set with its label and interval).",
             "type": "array",
             "items": {
               "type": "string"
@@ -2990,7 +2997,7 @@
             "type": "string"
           },
           "products": {
-            "description": "Map: the weather products drawn.",
+            "description": "Map: the weather products drawn, as fills or lines.",
             "type": "array",
             "items": {
               "type": "string"
@@ -3021,12 +3028,18 @@
             }
           },
           "resolved": {
-            "description": "Map: per standard_name in select, the layer drawn (finest step that reaches the time), its step (ISO duration) and how far its frames reach, an instant: ahead_to for a forecast (its last frame), back_to for an observed layer (its first frame; its newest is the latest observed), the finer layers passed over (passed: their ahead_to is before the time) and the other layers drawing the name here (others).",
+            "description": "Map: per standard_name in select or isolines (isolines: true), the layer drawn (finest step that reaches the time), its step (ISO duration) and how far its frames reach, an instant: ahead_to for a forecast (its last frame), back_to for an observed layer (its first frame; its newest is the latest observed), the finer layers passed over (passed: their ahead_to is before the time) and the other layers drawing the name here (others).",
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "select": {
+                  "type": "string"
+                },
+                "isolines": {
+                  "type": "boolean"
+                },
+                "standard_name": {
                   "type": "string"
                 },
                 "product": {
