@@ -77,18 +77,61 @@ flow is unreliable), use the npm stdio bridges. Do **not** append
 
 - `envFile` loads `SMARTERWEATHER_API_KEY` from the project `.env`
   (written by `login` / `trial`), so the key never goes in the JSON.
-  VS Code's `.vscode/mcp.json` takes the same entry under `servers`.
-- Claude Desktop has no project folder: set
-  `"env": { "SMARTERWEATHER_ENV_FILE": "/absolute/path/to/project/.env" }`
-  (a path, never the key).
+  VS Code's `.vscode/mcp.json` takes the same stdio entry under
+  `servers`.
+- Claude Desktop has no project folder. Add the entry to
+  `~/Library/Application Support/Claude/claude_desktop_config.json`
+  (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows)
+  without `type` or `envFile`, and set
+  `"env": { "SMARTERWEATHER_ENV_FILE": "/absolute/path/to/your/project/.env" }`
+  (a path, never the key). On Windows, write that path with `\\` or
+  forward slashes, e.g. `"C:/Users/you/project/.env"`.
 - For the onboarding bridge, use `@smarterweather/mcp-onboarding` with
   no env; set `SMARTERWEATHER_ONBOARDING_AUTH=required` to force OAuth
   up front for account-scoped tools.
 - The bridges are thin stdio-to-Streamable-HTTP proxies; all tool
   implementations run on the hosted servers.
 
-One-click install buttons (Cursor deeplink, Claude Code, VS Code) are at
-<https://developers.smarterweather.com/agents>.
+Claude Code: run `login` or `trial` in the project root, then add the
+server and start `claude` from the project root, where the bridge finds
+`./.env`. The command passes no key, so none lands in
+`~/.claude.json`:
+
+```bash
+claude mcp add smarterweather -- npx -y @smarterweather/mcp-weather@latest
+```
+
+Remote HTTP: clients that send headers to remote MCP servers can skip
+the bridge and connect to `https://mcp.smarterweather.com` directly
+(Cursor syntax shown):
+
+```json
+{
+  "mcpServers": {
+    "smarterweather": {
+      "url": "https://mcp.smarterweather.com",
+      "headers": {
+        "Authorization": "Bearer ${env:SMARTERWEATHER_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+Cursor reads the key from the client's environment. Claude Code's
+`.mcp.json` takes the same entry with `"type": "http"` added and the
+variable written `${SMARTERWEATHER_API_KEY}` (no `env:`). VS Code
+instead prompts for it once: use `type: "http"` with a `promptString`
+input marked `password: true` and `Bearer ${input:<id>}`. The entry
+goes under `servers` and the `promptString` in a top-level `inputs`
+array. Either way the key is never pasted into the file. Apps launched from the Dock or Start
+menu don't see shell exports, and an unset variable sends an empty
+`Bearer` header that fails with 401, so the stdio bridge stays the
+default for desktop hosts.
+
+<https://developers.smarterweather.com/mcp-server/setup> has one-click
+Add to Cursor and Add to VS Code buttons and a button that copies the
+Claude Code command.
 
 ### Troubleshooting
 
@@ -97,6 +140,13 @@ One-click install buttons (Cursor deeplink, Claude Code, VS Code) are at
   Cursor's app bundle. Work around by setting `command` to the absolute
   path of the system `npx`, or adding
   `"env": { "NPM_CONFIG_PREFIX": "<node install prefix>" }`.
+- Claude Code can't find the key: start `claude` from the project
+  root, or re-add the server with the path to the `.env` (a path,
+  never the key):
+
+  ```bash
+  claude mcp remove smarterweather && claude mcp add smarterweather -e SMARTERWEATHER_ENV_FILE=/absolute/path/to/your/project/.env -- npx -y @smarterweather/mcp-weather@latest
+  ```
 - Streamable HTTP + OAuth failing with "does not support dynamic client
   registration": use the stdio bridge instead for gated tools.
 
