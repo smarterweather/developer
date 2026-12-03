@@ -73,4 +73,4 @@ The bridge pins a loopback callback on port `3334`. Do **not** append
 ## License
 
 MIT for the package and skill. Hosted API access is governed by the
-Developer Terms at https://developers.smarterweather.com/legal/terms.
+Developer Terms at https://developers.smarterweather.com/legal/terms/.

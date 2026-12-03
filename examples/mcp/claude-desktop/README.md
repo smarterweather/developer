@@ -15,7 +15,7 @@ bridge, then asks a question that uses the `find_best_window` tool.
 
    `login` writes `SMARTERWEATHER_API_KEY=...` to `./.env` (mode 0600) and
    prints only a key prefix. Or create the file yourself with a key from
-   <https://developers.smarterweather.com/dashboard/api-keys>.
+   <https://developers.smarterweather.com/dashboard/api-keys/>.
 
 2. Merge [`claude_desktop_config.json`](./claude_desktop_config.json) into
    Claude Desktop's config (macOS:

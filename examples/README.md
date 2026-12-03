@@ -51,7 +51,7 @@ Coverage is the 50 US states and DC.
 
 ## Your key
 
-Get a free key at <https://developers.smarterweather.com/dashboard/api-keys>,
+Get a free key at <https://developers.smarterweather.com/dashboard/api-keys/>,
 or run `npx -y @smarterweather/mcp-onboarding@latest login`, which writes it to
 `.env` as `SMARTERWEATHER_API_KEY` and never prints it.
 

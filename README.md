@@ -78,7 +78,7 @@ Three requests, no install:
 curl -sS -D - 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'
 
 # 2. Get a key (free, no card, shown once) at
-#    https://developers.smarterweather.com/dashboard/api-keys
+#    https://developers.smarterweather.com/dashboard/api-keys/
 #    and put it in .env as SMARTERWEATHER_API_KEY (add .env to .gitignore).
 
 # 3. Call again with the key.
@@ -107,7 +107,7 @@ npx -y @smarterweather/mcp-weather --version
 ```
 
 The full quickstart with language-specific snippets lives at
-https://developers.smarterweather.com/quickstart. Agents should start from
+https://developers.smarterweather.com/quickstart/. Agents should start from
 [`llms.txt`](./llms.txt) or [`AGENTS.md`](./AGENTS.md).
 
 ## Getting help
@@ -121,7 +121,7 @@ https://developers.smarterweather.com/quickstart. Agents should start from
   prefer Discussions over chat platforms because answers stay searchable.
 - **Account, billing, or commercial inquiries** -- email
   alex@smarterweather.com or use the [contact
-  page](https://smarterweather.com/contact).
+  page](https://smarterweather.com/contact/).
 - **Security issues** -- see [SECURITY.md](./SECURITY.md). Please do not
   open public issues for security reports.
 
@@ -168,8 +168,8 @@ for the surrounding prose.
 
 The Smarter Weather hosted APIs and services themselves are governed by
 separate Terms of Service and Developer Terms at
-https://smarterweather.com/terms and
-https://developers.smarterweather.com/legal/terms.
+https://smarterweather.com/terms/ and
+https://developers.smarterweather.com/legal/terms/.
 This repository contains client-side and documentation artifacts only; access
 to the hosted APIs requires a separate agreement.
 

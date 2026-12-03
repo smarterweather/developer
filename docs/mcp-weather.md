@@ -68,7 +68,7 @@ and falls through (one stderr warning). The bridge never puts the
 key on argv.
 
 You can also mint a key at
-<https://developers.smarterweather.com/dashboard/api-keys>.
+<https://developers.smarterweather.com/dashboard/api-keys/>.
 Keys need the `mcp` scope to authenticate against `sw-mcp`.
 
 OAuth sign-in for generic MCP clients is not available yet (no
@@ -86,7 +86,7 @@ and retry the same call with the payment proof. Discovery tools
 (`find_places`, `search_data`, `describe_data`, `get_status`)
 stay free. Keyed and keyless rails are mutually exclusive per
 request. Under the Stripe payee the quote floors at **$0.01** per
-call. See <https://developers.smarterweather.com/agents>.
+call. See <https://developers.smarterweather.com/agents/>.
 
 ## Client configuration
 

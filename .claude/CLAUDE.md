@@ -58,7 +58,7 @@ Every Smarter Weather request needs an API key. Hard rules:
 - Use `sw_test_*` keys when generating examples, tests, or local dev
   scaffolds. Use `sw_live_*` keys for production paths.
 - Keys are minted at
-  <https://developers.smarterweather.com/dashboard/api-keys>. If the user
+  <https://developers.smarterweather.com/dashboard/api-keys/>. If the user
   doesn't have one, point them there, or use the onboarding MCP server's
   `create_api_key` tool if it is already wired into the session.
 
