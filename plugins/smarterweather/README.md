@@ -86,4 +86,4 @@ bridge.
 ## License
 
 MIT for the package and skills. Hosted API access is governed by the
-Developer Terms at https://developers.smarterweather.com/legal/terms.
+Developer Terms at https://developers.smarterweather.com/legal/terms/.

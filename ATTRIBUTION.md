@@ -2404,7 +2404,7 @@ When you build on the Smarter Weather API or MCP server, you remain
 responsible for complying with upstream license and attribution requirements
 for any data you redistribute or display: show each source's attribution text
 where its license requires it. See the Developer Terms at
-https://developers.smarterweather.com/legal/terms.
+https://developers.smarterweather.com/legal/terms/.
 
 ## Open source libraries (developer-facing)
 

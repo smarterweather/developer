@@ -14,7 +14,7 @@ not exist.
 | Content type | `application/json; charset=utf-8` (success), `application/problem+json` (errors) |
 | Compression | `gzip`, `br` |
 | Spec | [`openapi.yaml`](../openapi.yaml), also served at <https://developers.smarterweather.com/openapi.yaml> |
-| Interactive reference | <https://developers.smarterweather.com/api/reference> |
+| Interactive reference | <https://developers.smarterweather.com/api/reference/> |
 
 The path-based versioning policy (`/v1/`) and deprecation timelines are
 formalized in ADR 001 in the private repo; the commitments it makes are
@@ -34,7 +34,7 @@ The `X-API-Key` header is **not** supported — requests carrying it
 without a Bearer token are rejected with a hint to switch.
 
 Keys are scoped to a single account and a single tier. Mint, rotate, and
-revoke them at <https://developers.smarterweather.com/dashboard/api-keys>,
+revoke them at <https://developers.smarterweather.com/dashboard/api-keys/>,
 or let an agent do it through the onboarding MCP server's `create_api_key`
 and `rotate_api_key` tools.
 
@@ -98,7 +98,7 @@ Every authenticated response carries the IETF draft `RateLimit-*` headers:
 On `429`, honor the `Retry-After` header (seconds) before retrying.
 
 Exact limits per tier are published at
-<https://developers.smarterweather.com/pricing>.
+<https://developers.smarterweather.com/pricing/>.
 
 ## Stability promise
 

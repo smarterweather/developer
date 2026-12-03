@@ -54,7 +54,7 @@ The recommended onboarding flow is:
 Per-client config snippets live in
 [`docs/mcp-weather.md`](./mcp-weather.md) and
 [`docs/mcp-onboarding.md`](./mcp-onboarding.md). The setup page at
-<https://developers.smarterweather.com/mcp-server/setup> has one-click
+<https://developers.smarterweather.com/mcp-server/setup/> has one-click
 install buttons for Cursor, Claude Code, and VS Code.
 
 ## Pattern 2: Code-generation agents (Cursor, Claude Code)

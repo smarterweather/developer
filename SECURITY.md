@@ -111,5 +111,5 @@ your initial report and we will send it back over the same channel.
 ## Out-of-band questions
 
 For non-vulnerability security questions (architecture, compliance posture,
-sub-processor list, data handling), see https://smarterweather.com/contact
+sub-processor list, data handling), see https://smarterweather.com/contact/
 or open a discussion using the **API contract question** issue template.

@@ -16,7 +16,7 @@ description: >-
   Agent-first onboarding to Smarter Weather: discover plans and docs
   anonymously, then OAuth to mint API keys, paste MCP client config,
   check usage, and open billing — all from inside an IDE agent.
-homepage: https://smarterweather.com/developers
+homepage: https://developers.smarterweather.com/overview/
 documentation: https://github.com/smarterweather/developer/blob/main/docs/mcp-onboarding.md
 
 runtime: remote

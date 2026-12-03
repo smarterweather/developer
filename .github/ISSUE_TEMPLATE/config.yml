@@ -4,8 +4,8 @@ contact_links:
     url: https://github.com/smarterweather/developer/discussions
     about: Use Discussions for general questions. Issues are for actionable bugs and requests.
   - name: Developer documentation
-    url: https://smarterweather.com/developers
+    url: https://developers.smarterweather.com/overview/
     about: Portal docs, quickstart, API and MCP guides.
   - name: Contact (account, billing, commercial)
-    url: https://smarterweather.com/contact
+    url: https://smarterweather.com/contact/
     about: Email and mailing address for non-GitHub inquiries.

@@ -9,7 +9,7 @@
     "source": "github",
     "subfolder": "packages/mcp-weather"
   },
-  "websiteUrl": "https://smarterweather.com/developers",
+  "websiteUrl": "https://developers.smarterweather.com/overview/",
   "remotes": [
     {
       "type": "streamable-http",

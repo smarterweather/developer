@@ -15,7 +15,7 @@ description: >-
   gridded dataset queries, and rendered map/sounding imagery (radar,
   satellite, outlooks) for visual analysis. Authenticate via OAuth 2.1
   (Dynamic Client Registration) or a Smarter Weather API key.
-homepage: https://smarterweather.com/developers
+homepage: https://developers.smarterweather.com/overview/
 documentation: https://github.com/smarterweather/developer/blob/main/docs/mcp-weather.md
 
 # Hosted / remote MCP server — not installed locally.
