@@ -3447,9 +3447,9 @@ paths:
       summary: Typeahead-style location lookup.
       description: |
         Returns up to `count` location candidates whose names match the
-        partial `input` string. Designed for client-side typeahead
-        widgets: lookups use a prefix index, so latency stays low as you
-        type.
+        partial `input` string. Built for type-ahead: lookups use a
+        prefix index, so latency stays low as you type. Call it from
+        your backend, never from browser code that holds your key.
 
         ### Caching
 
@@ -11240,6 +11240,94 @@ components:
             - type: number
             - type: boolean
           example: 2
+        scale:
+          type: object
+          description: |
+            `risk_level`'s scale, from the product's processing rule: the
+            product's possible levels, not a promise that each appears in the
+            data. `ordinal`: the levels order a severity and the last is the
+            top (a level 0, where present, is the lowest). `nominal`: the
+            levels are codes with no severity order (a CPC outlook's
+            categories). A significance hatch (SPC's SIGN) is listed under
+            `modifiers`, not `levels`.
+          required: [kind, levels]
+          properties:
+            kind:
+              type: string
+              description: '`ordinal` or `nominal`. New values may be added.'
+              example: ordinal
+            levels:
+              type: array
+              description: |
+                The base levels, ascending. Without `tier` a feature's
+                `risk_level` is one of them (or a modifier's); with it, the value is the base
+                level plus the tier, so decode it to the highest base level at
+                or below it, or match the feature's `risk_label` to `label`.
+              items:
+                type: object
+                required: [level]
+                properties:
+                  level:
+                    type: integer
+                    example: 2
+                  label:
+                    type: string
+                    description: The `risk_label` features at this level carry.
+                    example: SLGT
+                  display_name:
+                    type: string
+                    example: Slight
+                  tier:
+                    type: boolean
+                    description: '`false`: features at this level take no tier.'
+            modifiers:
+              type: array
+              description: |
+                Entries whose features carry a flag rather than a band of
+                their own (SPC's SIGN: a significant-severe hatch over the
+                tiers, with no population). Their features carry `level` and
+                `label` as `risk_level` and `risk_label`, and `property` true,
+                so a filter on `risk_level` also matches them: tell them apart
+                by `property`.
+              items:
+                type: object
+                required: [level, label, property]
+                properties:
+                  level:
+                    type: integer
+                    example: 3
+                  label:
+                    type: string
+                    example: SIGN
+                  property:
+                    type: string
+                    example: significant
+            tier:
+              type: object
+              description: |
+                A feature's `risk_level` is its base level plus the number of
+                `edges` at or below its `property` value; `labels` name the
+                bins.
+              required: [property, edges]
+              properties:
+                property:
+                  type: string
+                  example: Prob
+                edges:
+                  type: array
+                  items:
+                    type: number
+                  example: [40, 50, 60, 70, 80, 90]
+                labels:
+                  type: array
+                  items:
+                    type: string
+            min_stored_level:
+              type: integer
+              description: |
+                The lowest base level the product stores, when its rule drops
+                lower ones: an empty read does not mean those levels are absent.
+              example: 2
 
     CatalogTableStore:
       type: object
@@ -11324,10 +11412,35 @@ components:
             to this many decimals before it is compared with the bounds.
             Absent: the stored value is compared.
           example: 1
+        kind:
+          type: string
+          description: |
+            `ordinal`: the cited page orders the entries by severity
+            (`direction` says which end is the most severe), so a value
+            may be scored by its entry's rank. Absent: the set is reference
+            levels or phases and says nothing about severity. New values
+            may be added.
+          example: ordinal
+        direction:
+          type: string
+          description: |
+            Which end of an `ordinal` set is the most severe: `ascending`
+            (the last entry; worse as the value rises) or `descending` (the
+            first entry; worse as the value falls, as flight categories on
+            visibility). Entries are in ascending bound order either way.
+            Absent on an ordinal set: ascending. New values may be added.
+          example: descending
+        chart_rules:
+          type: boolean
+          description: |
+            `false` when a chart draws none of the set's bounds as
+            reference rules (a scale too dense to read as lines). Absent:
+            true. The set classifies values either way.
+          example: false
         entries:
           type: array
           minItems: 2
-          maxItems: 12
+          maxItems: 16
           items:
             type: object
             additionalProperties: false

@@ -217,6 +217,14 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 
 <!-- /generated -->
 
+### Plan prices
+
+<!-- generated:example plan-prices -->
+
+Free costs $0 with no card: 60 requests a minute, 1,000 a day, per key. Developer is $29 a month with 500,000 credits included, then $0.10 per 1,000 credits. Professional is $149 a month with 5,000,000 credits included, then $0.05 per 1,000 credits. Scale starts at $1,000 a month on an annual contract, with 40M credits a month. Most REST requests cost 1 credit. `POST /v1/weather/route` costs 2 credits, and a season-cumulative growing-degree-days request 2 credits. `/v1/series`, `/v1/series/batch` and `/v1/features` cost 1 credit per result element, 2 credits with an operator word: `stats`, `where`, `sort` or an area on all three, plus `windows` and `bbox` on the two series routes and a `path` on `/v1/series/batch`. `/v1/weather/batch` costs 1 credit per request, and `/v1/catalog` is free. A Weather MCP tool costs 0 to 4 credits per unit by tool weight. Most tools bill one unit a call. `get_data` bills per result element, roughly one unit per `select` entry and place and two with an operator word; a derived `select` bills at its named tool's weight. `render` bills by `kind`: a map is one unit, a sounding less. Without a key, x402 prices each call by tool weight and units, and the 402 response quotes the price before the call runs. REST and MCP draw on one credit allowance.
+
+<!-- /generated -->
+
 ### Retry policy
 
 The retry table at
