@@ -9364,7 +9364,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_2mi:
           type: [number, "null"]
           format: double
@@ -9372,7 +9372,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 2 mi.
-            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_3mi:
           type: [number, "null"]
           format: double
@@ -9380,7 +9380,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 3 mi.
-            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_5mi:
           type: [number, "null"]
           format: double
@@ -9388,7 +9388,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 5 mi.
-            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_500ft:
           type: [number, "null"]
           format: double
@@ -9396,7 +9396,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 500 ft AGL.
-            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_1000ft:
           type: [number, "null"]
           format: double
@@ -9404,7 +9404,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_2000ft:
           type: [number, "null"]
           format: double
@@ -9412,7 +9412,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 2000 ft AGL.
-            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_3000ft:
           type: [number, "null"]
           format: double
@@ -9420,7 +9420,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 3000 ft AGL.
-            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_6600ft:
           type: [number, "null"]
           format: double
@@ -9428,7 +9428,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 6600 ft AGL.
-            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_hawaii`.
 
     Daily:
       type: object
@@ -9781,7 +9781,7 @@ components:
           maximum: 100
           description: |
             Day-maximum probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
         ceiling_prob_below_1000ft_max:
           type: [number, "null"]
           format: double
@@ -9790,7 +9790,7 @@ components:
           description: |
             Day-maximum probability (percent) that the cloud ceiling is below
             1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
 
     DailyPeriod:
       type: object
@@ -12068,6 +12068,33 @@ components:
             differ from the product's `step`. Never set on an index
             product: its averaging period is the product's `time.period`.
           example: PT1H
+        time:
+          type: object
+          required: [first, step, horizon]
+          description: |
+            A forecast variable's own leads, present only where they are
+            sparser than its product's `time`: `first` the first lead,
+            `step` their spacing, `horizon` the last lead at which it is a
+            complete series on every run (ISO 8601 durations). Frames past
+            `horizon` may exist on some runs.
+          properties:
+            first:
+              type: string
+              example: PT1H
+            step:
+              type: string
+              example: PT6H
+            horizon:
+              type: string
+              example: PT43H
+        total_of:
+          type: string
+          description: |
+            On a longer-period total, the variable of the same quantity
+            over a shorter period: the 6 h `qpf_6h` is a total of the 1 h
+            `qpf`. The longer total is the amount wherever it exists; the
+            shorter gives the timing inside it.
+          example: qpf
         reducers:
           type: array
           items:
