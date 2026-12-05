@@ -75,7 +75,7 @@ Hard rules:
 - **Always** use `sw_test_*` prefixed keys in tests, examples, and local
   dev scaffolds. Production code uses `sw_live_*`.
 - Keys are also minted at
-  <https://developers.smarterweather.com/dashboard/api-keys>, or by an
+  <https://developers.smarterweather.com/dashboard/api-keys/>, or by an
   agent through the onboarding MCP (stdio bridge sinks
   `create_api_key` into `.env`).
 
@@ -228,7 +228,7 @@ Free costs $0 with no card: 60 requests a minute, 1,000 a day, per key. Develope
 ### Retry policy
 
 The retry table at
-<https://developers.smarterweather.com/errors> ("Retry guidance") is
+<https://developers.smarterweather.com/errors/> ("Retry guidance") is
 authoritative; branch on the problem `type`. In short:
 
 - Do not retry a `4xx` as-is: fix the request or follow `next_steps`.
@@ -268,10 +268,10 @@ authoritative; branch on the problem `type`. In short:
 ## Where to learn more
 
 - Developer portal: <https://developers.smarterweather.com>
-- Quickstart: <https://developers.smarterweather.com/quickstart>
+- Quickstart: <https://developers.smarterweather.com/quickstart/>
 - Build a weather app (backend, caching, times, icons, attribution, field
-  reference): <https://developers.smarterweather.com/build-a-weather-app>
-- REST API reference: <https://developers.smarterweather.com/api/reference>
+  reference): <https://developers.smarterweather.com/build-a-weather-app/>
+- REST API reference: <https://developers.smarterweather.com/api/reference/>
 - Agent-oriented doc index: <https://developers.smarterweather.com/llms.txt>
 - MCP integration: the `smarterweather-mcp` skill at
   <https://developers.smarterweather.com/.well-known/skills/smarterweather-mcp/SKILL.md>

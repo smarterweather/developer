@@ -129,7 +129,7 @@ menu don't see shell exports, and an unset variable sends an empty
 `Bearer` header that fails with 401, so the stdio bridge stays the
 default for desktop hosts.
 
-<https://developers.smarterweather.com/mcp-server/setup> has one-click
+<https://developers.smarterweather.com/mcp-server/setup/> has one-click
 Add to Cursor and Add to VS Code buttons and a button that copies the
 Claude Code command.
 
@@ -156,7 +156,7 @@ Agents with wallets can call the weather MCP without an account or API
 key by paying per call in USDC on Base. The server responds to unpaid
 tool calls with an in-band HTTP 402-style payment requirement; settle it
 via an x402-capable client and retry. Discovery tools stay free. See
-<https://developers.smarterweather.com/agents> for the current price
+<https://developers.smarterweather.com/agents/> for the current price
 list and supported networks.
 
 Plan prices:
@@ -177,9 +177,9 @@ Free costs $0 with no card: 60 requests a minute, 1,000 a day, per key. Develope
 
 ## Where to learn more
 
-- Built for agents: <https://developers.smarterweather.com/agents>
-- MCP setup guide: <https://developers.smarterweather.com/mcp-server/setup>
-- MCP tool reference: <https://developers.smarterweather.com/mcp-server/tools>
+- Built for agents: <https://developers.smarterweather.com/agents/>
+- MCP setup guide: <https://developers.smarterweather.com/mcp-server/setup/>
+- MCP tool reference: <https://developers.smarterweather.com/mcp-server/tools/>
 - Agent-oriented doc index: <https://developers.smarterweather.com/llms.txt>
 - REST integration: the `smarterweather-api` skill at
   <https://developers.smarterweather.com/.well-known/skills/smarterweather-api/SKILL.md>

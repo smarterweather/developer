@@ -10,7 +10,7 @@ Smarter Weather covers the 50 US states and DC only. The US territories
 (Puerto Rico, the US Virgin Islands, Guam, the Northern Mariana Islands
 and American Samoa) and other countries are outside it. A point outside
 returns 404 outside-coverage; see
-[coverage details](https://developers.smarterweather.com/errors#outside-coverage).
+[coverage details](https://developers.smarterweather.com/errors/#outside-coverage).
 
 <a id="get-api-key"></a>
 
@@ -19,10 +19,10 @@ returns 404 outside-coverage; see
 Create a key in the dashboard. You need a free account; no card.
 
 1. Create a free account at
-   <https://developers.smarterweather.com/sign-up>.
+   <https://developers.smarterweather.com/sign-up/>.
 2. Verify your email if the dashboard asks. Until you do, creating a key
    returns `403 email_not_verified`.
-3. Open [API keys](https://developers.smarterweather.com/dashboard/api-keys)
+3. Open [API keys](https://developers.smarterweather.com/dashboard/api-keys/)
    in the dashboard and click **Create key**. Name the key, then click
    **Create**.
 4. Copy the key; the dashboard shows it once. Add it to `.env` as
@@ -34,7 +34,7 @@ Result: `.env` holds your live key.
 `npx -y @smarterweather/mcp-onboarding@latest login`. You need Node.js 22 or later. It
 shows a link and a code to approve in the browser, then writes the key
 to `.env` (mode `0600`, gitignored). It prints only a key prefix, never
-the key ([key handling](https://developers.smarterweather.com/agents#key-handling)).
+the key ([key handling](https://developers.smarterweather.com/agents/#key-handling)).
 
 **No account yet.** Run
 `npx -y @smarterweather/mcp-onboarding@latest trial` for a trial key
@@ -46,7 +46,7 @@ never echo it into chat, logs, or a commit. Use `sw_test_*` keys in CI.
 If a key lands in a repository, rotate it from the dashboard. Your key
 belongs to a plan, which sets its rate limits and daily cap, and on paid
 plans its monthly credits and overage price; see
-[pricing](https://developers.smarterweather.com/pricing).
+[pricing](https://developers.smarterweather.com/pricing/).
 
 <a id="call-with-key"></a>
 
@@ -162,9 +162,9 @@ npx -y @smarterweather/mcp-weather@latest
 ```
 
 Agents with a wallet can pay per call on the Weather MCP with
-[x402](https://developers.smarterweather.com/agents#x402) instead. The
+[x402](https://developers.smarterweather.com/agents/#x402) instead. The
 REST API always needs a key. Client set-up:
-[MCP setup guide](https://developers.smarterweather.com/mcp-server/setup).
+[MCP setup guide](https://developers.smarterweather.com/mcp-server/setup/).
 
 Result: the Weather MCP tools show up in your client.
 
@@ -254,7 +254,7 @@ When trial keys are enabled, the 401's `next_steps` also carries `if_no_human_pr
 
 `next_steps.recommended` names the link to take first. Every `401`,
 `402`, `403`, and `429` carries this block (see
-[errors](https://developers.smarterweather.com/errors)).
+[errors](https://developers.smarterweather.com/errors/)).
 
 **A person is present.** Run
 `npx -y @smarterweather/mcp-onboarding@latest login` in the background
@@ -312,8 +312,8 @@ Every success response is JSON (`application/json`, or
 schema documented in [`openapi.yaml`](https://developers.smarterweather.com/openapi.yaml). The shape is
 stable within a major version; breaking changes bump the version
 prefix (`/v1/...` -> `/v2/...`) and follow the notice periods in the
-[Developer Terms, "Deprecation and breaking changes"](https://developers.smarterweather.com/legal/terms#deprecation). Every `/v1/weather`
-field, with its type and whether it can be null, is in the [Weather field reference](https://developers.smarterweather.com/build-a-weather-app#fields).
+[Developer Terms, "Deprecation and breaking changes"](https://developers.smarterweather.com/legal/terms/#deprecation). Every `/v1/weather`
+field, with its type and whether it can be null, is in the [Weather field reference](https://developers.smarterweather.com/build-a-weather-app/#fields).
 
 ## Rate limits
 
@@ -350,8 +350,8 @@ if (res.status === 429) {
 
 ## Next steps
 
-- Build a weather app (your own backend, caching, times, icons and attribution): [developers.smarterweather.com/build-a-weather-app](https://developers.smarterweather.com/build-a-weather-app).
-- Error model and recovery: [developers.smarterweather.com/errors](https://developers.smarterweather.com/errors).
-- Full REST reference: [developers.smarterweather.com/api](https://developers.smarterweather.com/api).
+- Build a weather app (your own backend, caching, times, icons and attribution): [developers.smarterweather.com/build-a-weather-app](https://developers.smarterweather.com/build-a-weather-app/).
+- Error model and recovery: [developers.smarterweather.com/errors](https://developers.smarterweather.com/errors/).
+- Full REST reference: [developers.smarterweather.com/api](https://developers.smarterweather.com/api/).
 - SDKs: [`sdks.md`](https://github.com/smarterweather/developer/blob/main/docs/sdks.md).
 - Agent framework integrations: [`agent-integration.md`](https://github.com/smarterweather/developer/blob/main/docs/agent-integration.md).
