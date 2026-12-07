@@ -14742,7 +14742,7 @@ components:
           example: hrrr_alaska_surface
         reason:
           type: string
-          enum: [outside_time_range, unsupported_word]
+          enum: [outside_time_range, unsupported_word, area_too_large]
           description: |
             With `unavailable`: `outside_time_range`, the window is one this
             product cannot answer (before its `history`, past its `horizon`,
@@ -14753,6 +14753,16 @@ components:
             selection in the request can answer. The element is not read;
             `time_hint` (outside_time_range) and `notes` say why. When no
             selection can, the request is a `400` with the same reason.
+            `area_too_large` (area statistics): this product's read of the
+            area was refused as holding more grid cells than one read takes,
+            while another product in the request answered with frames;
+            `notes` give the cells against `max_cells`, the refusal, its
+            hint and the coarser products serving the same variables. The
+            element has no values and is not billed. When no product
+            answers with frames, the request is a `400` `area_too_large` as
+            before; area statistics not yet available for the window (still
+            being summarised, or written before they could be verified)
+            refuse the whole request as before.
         time_hint:
           $ref: '#/components/schemas/TimeHint'
         times:
