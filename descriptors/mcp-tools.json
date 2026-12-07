@@ -769,7 +769,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Frames per series element (default and max 168), or features per element (max 50); next_cursor continues (>= 1)."
+            "description": "Per element: series frames (default and max 168) or features (max 50); next_cursor, if any, continues (>= 1)."
           },
           "cursor": {
             "type": "string",
