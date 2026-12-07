@@ -6648,8 +6648,23 @@ components:
         drops the token, or, for a whole product, keeps it and selects the
         product's variables that take it. A total since the model run
         started takes no `sum`, `mean`, `min` or `cumulative` (a `400`
-        `invalid_operator` suggesting `max`). A probability's reduced
-        value says what its percent is a percent of in
+        `invalid_operator` suggesting `max`). A variable stating its own
+        catalog `time` tiles its frames only through its `time.horizon`
+        from each run (never, when its `period` is shorter than its
+        `time.step`): a sum of it (`sum`, `cumulative:sum`,
+        `per_cell:sum:`) over a window ending after the run served plus
+        that horizon, or over a pinned `run`, is the request's `400`
+        `invalid_operator`. The run served is the newest run the data
+        service dates, else now less the product's `time.latency` floored
+        to its `time.cadence`; with neither, every such sum is refused.
+        Its `valid_values` are the variable's longer-period totals (the
+        variables whose `total_of` names it) and its `suggested_call` sums
+        the total (a whole product narrowed to the variables that take the
+        reducers), else the same call over the longest `hours` inside the
+        reach that still holds 5 minutes later (with no reach or no run
+        served, without the sum).
+        `max`, `min`, `mean`, counts and an `at` read are not refused. A
+        probability's reduced value says what its percent is a percent of in
         `reference_classes`.
       style: form
       explode: true
@@ -6779,7 +6794,12 @@ components:
         top `limit` (1-50, default 50) per element; see Sort. A window
         reducer the key's variable does not take (`:sum` on a probability)
         is a `400` `unsupported_word` whose `suggested_call` ranks `:max`
-        (descending) or `:min` (ascending).
+        (descending) or `:min` (ascending). A `:sum` key past the leads
+        its variable's frames tile (see `stats`) is a `400`
+        `invalid_operator` whose `suggested_call` ranks a longer-period
+        total the product's `query.sort` lists, as the selection and the
+        key, else the same key over the longest `hours` inside the reach
+        that still holds 5 minutes later.
       schema:
         type: string
         pattern: '^-?[A-Za-z_][A-Za-z0-9_]*(:(max|min|mean|sum))?$'
