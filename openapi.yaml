@@ -4595,11 +4595,19 @@ paths:
           next 24 h, rounded out as above (24 h from the run's
           initialization time with `run`).
 
+        A `static` product (catalog `time.axis` `none`) has one value a
+        cell: `times` holds its vintage, the UTC date its values are as of,
+        and `step` changes nothing. Select it with weather and any time
+        word or `run` is the weather's, refused when no weather product
+        selected can answer it; alone, a time word, `run` or `windows` is
+        a `400` (`unsupported_word`, with a `suggested_call` that drops
+        it).
+
         A product with no `product_type`, or a `climatology` such as
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
         3339) pins a forecast model cycle and composes with `hours` or
-        `start` and `end`; it is a `400` on a product that is not a
-        `forecast`. A forecast whose catalog `query.time_words` lists no
+        `start` and `end`; it is a `400` on any other product that is not
+        a `forecast`. A forecast whose catalog `query.time_words` lists no
         `run` (its stores keep only the latest run, as a daily product's
         do) is not read at a run: beside a selection that takes `run` its
         elements are `unavailable` with reason `unsupported_word`; when no
@@ -10829,8 +10837,10 @@ components:
         product_type:
           type: [string, "null"]
           description: |
-            `forecast`, `analysis` or `climatology`; `null` when the catalog
-            does not classify the product. New values may be added.
+            `forecast`, `analysis`, `climatology` or `static` (a grid with
+            no time axis: one value a cell, dated by its vintage); `null`
+            when the catalog does not classify the product. New values may
+            be added.
           example: forecast
         domain:
           type: string
@@ -10970,7 +10980,7 @@ components:
           description: |
             What the product's frames are indexed by: `valid` (valid time),
             `issue` (issue time), `both`, `none` (a time-free reference
-            layer) or `day_of_year` (a climatology). New values may be added.
+            layer, or a static grid) or `day_of_year` (a climatology). New values may be added.
           example: valid
         direction:
           type: string
@@ -12175,8 +12185,11 @@ components:
         cell_methods:
           type: [object, "null"]
           description: |
-            How the value is reduced over time (CF cell_methods), e.g.
-            `{"time": "maximum"}`; `null` when not stated.
+            How the value is reduced over time, and how it fills its grid
+            cell (CF cell_methods), e.g. `{"time": "maximum"}` or
+            `{"area": "mean"}`: a mean over its cell (a percent cover) does
+            not sum over an area, a sum over it (a count) does. `null` when
+            not stated.
           additionalProperties:
             type: string
           example: null
@@ -12305,6 +12318,12 @@ components:
           type: string
           format: date-time
           description: Reference time of the latest model run served (forecasts only).
+        vintage:
+          type: string
+          format: date
+          description: |
+            The date a `static` product's values are as of. Such a product
+            is `fresh` or `missing`, and has no `latest_time` or age.
         data_age_seconds:
           type: [integer, "null"]
           description: |
@@ -14166,13 +14185,13 @@ components:
         observed_at:
           type: string
           format: date-time
-          description: Valid time of the sampled value / outlook.
+          description: Valid time of the sampled value / outlook (a `static` product's vintage).
           example: "2026-06-30T12:00:00Z"
         approximate:
           type: boolean
           description: |
             True when the value is older than the product's update cadence
-            allows (stale).
+            allows (stale). Never for a `static` product.
           example: false
         status:
           type: string
@@ -14227,11 +14246,11 @@ components:
         observed_at:
           type: string
           format: date-time
-          description: Valid time of the sampled value / outlook.
+          description: Valid time of the sampled value / outlook (a `static` product's vintage).
           example: "2026-07-01T12:00:00Z"
         approximate:
           type: boolean
-          description: True when the value is stale for its cadence.
+          description: True when the value is stale for its cadence. Never for a `static` product.
           example: false
         status:
           type: string
@@ -14740,7 +14759,7 @@ components:
           example: America/Chicago
         utc_offset_seconds:
           type: [integer, "null"]
-          description: The timezone's UTC offset at the element's first time (at now without one).
+          description: The timezone's UTC offset at the element's first time (at now without one); null for a `static` product.
           example: -18000
         label:
           type: string
@@ -14787,13 +14806,13 @@ components:
           $ref: '#/components/schemas/TimeHint'
         times:
           type: array
-          description: Frame valid times, RFC 3339 UTC, ascending.
+          description: Frame valid times, RFC 3339 UTC, ascending. A `static` product's one time is its vintage.
           items:
             type: string
             format: date-time
         times_local:
           type: array
-          description: The `times` in the element's timezone, each with its own UTC offset; empty without a timezone.
+          description: The `times` in the element's timezone, each with its own UTC offset; empty without a timezone, and for a `static` product, whose time is a date.
           items:
             type: string
             format: date-time
