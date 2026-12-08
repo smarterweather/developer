@@ -60,15 +60,6 @@ Reference tables: NWS zones, counties and offices, NEXRAD and GHCN-D station lis
 - Obligation: none
 - Basis: 17 U.S.C. §105: no copyright in works of the U.S. Government.
 
-### USDA Forest Service
-
-Percent tree canopy cover over the contiguous US (tree_canopy_conus): NLCD Tree Canopy Cover v2025-6, year 2025, block-meaned from 30 m to 500 m. USFS NLCD Tree Canopy Cover (CONUS).
-
-- License: Public domain (U.S. Government work)
-- Terms: https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/
-- Obligation: none
-- Basis: 17 U.S.C. §105, and the product metadata's CC0 waiver; the gateway's citation line is a request scoped to publications (rights.sources.usfs).
-
 ## Map, reference data and distribution
 
 ### U.S. Census Bureau
@@ -2388,6 +2379,15 @@ Time zone boundaries.
 - Terms: https://github.com/evansiroky/timezone-boundary-builder
 - Obligation: required, met by the OpenStreetMap credit
 - Basis: Project README, Licenses: the data are ODbL 1.0 (derived from OpenStreetMap), so the OpenStreetMap credit covers them.
+
+### USDA Forest Service
+
+Percent tree canopy cover over the contiguous US (tree_canopy_conus): NLCD Tree Canopy Cover v2025-6, year 2025, block-meaned from 30 m to 500 m.
+
+- License: Public domain (U.S. Government work)
+- Terms: https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/
+- Obligation: none
+- Basis: 17 U.S.C. §105, and the product metadata's CC0 waiver; the gateway's citation line is a request scoped to publications (rights.sources.usfs).
 
 ### U.S. Geological Survey (GNIS, PAD-US 4.1, GMTED2010)
 

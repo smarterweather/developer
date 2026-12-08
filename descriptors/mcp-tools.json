@@ -3206,7 +3206,7 @@
             ]
           },
           "kind": {
-            "description": "grid: forecasts (incl. AQ, UV, HeatRisk, radar nowcast), normals, tree canopy, astronomy, observed daily extremes; snapshot: current conditions (analyses), latest radar mosaics, satellite, AQ, soil moisture; feature: station obs and normals, soundings, recon, lightning flashes, radar cell detections, reports, alerts, outlooks, places; text: forecaster text; index: climate indices, SSW.",
+            "description": "grid: forecasts (incl. AQ, UV, HeatRisk, radar nowcast), normals, astronomy, observed daily extremes; snapshot: current conditions (analyses), latest radar mosaics, satellite, AQ, soil moisture; feature: station obs and normals, soundings, recon, lightning flashes, radar cell detections, reports, alerts, outlooks, places; text: forecaster text; index: climate indices, SSW.",
             "type": "string",
             "enum": [
               "grid",
