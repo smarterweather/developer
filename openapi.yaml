@@ -5319,8 +5319,8 @@ paths:
         Pair it with `limit` for the top N ("the five largest snowfall
         reports": `filter=type == S&sort=-magf&limit=5`); `next_cursor`
         pages the rest in the same order. It ranks an items, box or area
-        read; with `lat` and `lon` (their own order) it is a `400`
-        `operator_conflict` whose `suggested_call` drops it. A key the
+        read; with `lat` and `lon` it is a `400` `operator_conflict` whose
+        `suggested_call` drops it (see Paging for their order). A key the
         product does not list is a `400` `unsupported_word` with
         `query.sort` in `valid_values` (and `did_you_mean` for a near
         miss). The sort never changes `matched` or `stats`.
@@ -5434,6 +5434,11 @@ paths:
         element: for one of `area[feature_ids]`, send that id as
         `area[feature_id]`). A cursor whose data changed between pages is
         a `409` `cursor_stale`: page again from the start.
+
+        With no `sort`, features come in the product's catalog
+        `query.default_order` when it declares one (each property in its
+        `enum` order, then feature id), else in feature id order. A
+        `nearest` read is ordered by distance.
 
         ### Errors
 
@@ -11196,6 +11201,17 @@ components:
             snapshot product, the variables (by `standard_name`) its
             overview companions hold, and `shapes` lists `items`.
           example: [temperature_2m, dewpoint_2m]
+        default_order:
+          type: array
+          items:
+            type: string
+          description: |
+            Present only on a feature product that declares one: the
+            properties a read with no `sort` is ordered by, compared left to
+            right, each by its value's place in the property's `enum` (the
+            first listed comes first; a null or unlisted value comes last),
+            then by feature id.
+          example: [severity, urgency, certainty]
         max_cells:
           type: [integer, "null"]
           description: Zonal-statistics cell cap per element; `null` for non-gridded products.
