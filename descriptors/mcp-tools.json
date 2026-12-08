@@ -2570,7 +2570,7 @@
     {
       "name": "render",
       "title": "Visuals",
-      "description": "Render a weather map or chart image for visual analysis: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts and storm features overlaid) at `location` or `bbox`, and `kind: sounding` draws the nearest radiosonde as a skew-T and hodograph chart. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation in the place's domain); `at` picks the closest frame, `filter` narrows feature overlays, `area` draws an outline, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
+      "description": "Render a weather map or chart image for visual analysis: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts and storm features overlaid) at `location` or `bbox`, and `kind: sounding` draws the nearest radiosonde as a skew-T and hodograph chart. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation in the place's domain); `at` picks the closest frame, `start` and `end` draw a total over a window, `filter` narrows feature overlays, `area` draws an outline, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2670,6 +2670,16 @@
           },
           "at": {
             "description": "Map: RFC 3339 instant with an offset; each layer draws its closest frame (default: latest). A forecast layer honors a future time.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "start": {
+            "description": "Map: RFC 3339 with an offset; with end, the total between two times on a run-total layer.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "description": "Map: RFC 3339 with an offset, after start; every layer draws at it.",
             "type": "string",
             "format": "date-time"
           },
@@ -3001,6 +3011,37 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "totals": {
+            "description": "Map with start and end: each window total drawn, its frames of one run; lower_bound where the scale tops out.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "run": {
+                  "type": "string"
+                },
+                "lower_bound": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "product",
+                "start",
+                "end",
+                "run"
+              ],
+              "additionalProperties": {}
             }
           },
           "overlays": {
