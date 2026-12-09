@@ -4595,11 +4595,24 @@ paths:
           next 24 h, rounded out as above (24 h from the run's
           initialization time with `run`).
 
+        A `static` product (catalog `time.axis` `none`) has one value a
+        cell: `times` holds its vintage, the UTC date its values are as of,
+        and `step` changes nothing. Select it with weather and any time
+        word or `run` is the weather's, refused when no weather product
+        selected can answer it; alone, a time word, `run` or `windows` is
+        a `400` (`unsupported_word`, with a `suggested_call` that drops
+        it).
+
         A product with no `product_type`, or a `climatology` such as
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
         3339) pins a forecast model cycle and composes with `hours` or
-        `start` and `end`; it is a `400` on a product that is not a
-        `forecast`. It returns that run alone, with only its own leads;
+        `start` and `end`; it is a `400` on any other product that is not
+        a `forecast`. A forecast whose catalog `query.time_words` lists no
+        `run` (its stores keep only the latest run, as a daily product's
+        do) is not read at a run: beside a selection that takes `run` its
+        elements are `unavailable` with reason `unsupported_word`; when no
+        selection takes it, the request is a `400` (`unsupported_word`
+        `run`, with a `suggested_call` that drops it). It returns that run alone, with only its own leads;
         without it, each valid time holds the newest run that reaches it.
         With `stats` or `windows`, `run` reduces the whole run
         and takes no other time word. A window entirely past a forecast's
@@ -5306,8 +5319,8 @@ paths:
         Pair it with `limit` for the top N ("the five largest snowfall
         reports": `filter=type == S&sort=-magf&limit=5`); `next_cursor`
         pages the rest in the same order. It ranks an items, box or area
-        read; with `lat` and `lon` (their own order) it is a `400`
-        `operator_conflict` whose `suggested_call` drops it. A key the
+        read; with `lat` and `lon` it is a `400` `operator_conflict` whose
+        `suggested_call` drops it (see Paging for their order). A key the
         product does not list is a `400` `unsupported_word` with
         `query.sort` in `valid_values` (and `did_you_mean` for a near
         miss). The sort never changes `matched` or `stats`.
@@ -5421,6 +5434,11 @@ paths:
         element: for one of `area[feature_ids]`, send that id as
         `area[feature_id]`). A cursor whose data changed between pages is
         a `409` `cursor_stale`: page again from the start.
+
+        With no `sort`, features come in the product's catalog
+        `query.default_order` when it declares one (each property in its
+        `enum` order, then feature id), else in feature id order. A
+        `nearest` read is ordered by distance.
 
         ### Errors
 
@@ -6643,8 +6661,23 @@ components:
         drops the token, or, for a whole product, keeps it and selects the
         product's variables that take it. A total since the model run
         started takes no `sum`, `mean`, `min` or `cumulative` (a `400`
-        `invalid_operator` suggesting `max`). A probability's reduced
-        value says what its percent is a percent of in
+        `invalid_operator` suggesting `max`). A variable stating its own
+        catalog `time` tiles its frames only through its `time.horizon`
+        from each run (never, when its `period` is shorter than its
+        `time.step`): a sum of it (`sum`, `cumulative:sum`,
+        `per_cell:sum:`) over a window ending after the run served plus
+        that horizon, or over a pinned `run`, is the request's `400`
+        `invalid_operator`. The run served is the newest run the data
+        service dates, else now less the product's `time.latency` floored
+        to its `time.cadence`; with neither, every such sum is refused.
+        Its `valid_values` are the variable's longer-period totals (the
+        variables whose `total_of` names it) and its `suggested_call` sums
+        the total (a whole product narrowed to the variables that take the
+        reducers), else the same call over the longest `hours` inside the
+        reach that still holds 5 minutes later (with no reach or no run
+        served, without the sum).
+        `max`, `min`, `mean`, counts and an `at` read are not refused. A
+        probability's reduced value says what its percent is a percent of in
         `reference_classes`.
       style: form
       explode: true
@@ -6774,7 +6807,12 @@ components:
         top `limit` (1-50, default 50) per element; see Sort. A window
         reducer the key's variable does not take (`:sum` on a probability)
         is a `400` `unsupported_word` whose `suggested_call` ranks `:max`
-        (descending) or `:min` (ascending).
+        (descending) or `:min` (ascending). A `:sum` key past the leads
+        its variable's frames tile (see `stats`) is a `400`
+        `invalid_operator` whose `suggested_call` ranks a longer-period
+        total the product's `query.sort` lists, as the selection and the
+        key, else the same key over the longest `hours` inside the reach
+        that still holds 5 minutes later.
       schema:
         type: string
         pattern: '^-?[A-Za-z_][A-Za-z0-9_]*(:(max|min|mean|sum))?$'
@@ -9359,7 +9397,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_2mi:
           type: [number, "null"]
           format: double
@@ -9367,7 +9405,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 2 mi.
-            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_3mi:
           type: [number, "null"]
           format: double
@@ -9375,7 +9413,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 3 mi.
-            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_hawaii`.
         visibility_prob_below_5mi:
           type: [number, "null"]
           format: double
@@ -9383,7 +9421,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 5 mi.
-            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_500ft:
           type: [number, "null"]
           format: double
@@ -9391,7 +9429,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 500 ft AGL.
-            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_1000ft:
           type: [number, "null"]
           format: double
@@ -9399,7 +9437,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_2000ft:
           type: [number, "null"]
           format: double
@@ -9407,7 +9445,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 2000 ft AGL.
-            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_3000ft:
           type: [number, "null"]
           format: double
@@ -9415,7 +9453,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 3000 ft AGL.
-            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_hawaii`.
         ceiling_prob_below_6600ft:
           type: [number, "null"]
           format: double
@@ -9423,7 +9461,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 6600 ft AGL.
-            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_hawaii`.
 
     Daily:
       type: object
@@ -9776,7 +9814,7 @@ components:
           maximum: 100
           description: |
             Day-maximum probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
         ceiling_prob_below_1000ft_max:
           type: [number, "null"]
           format: double
@@ -9785,7 +9823,7 @@ components:
           description: |
             Day-maximum probability (percent) that the cloud ceiling is below
             1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
 
     DailyPeriod:
       type: object
@@ -10003,18 +10041,20 @@ components:
           type: string
           format: date-time
         ends:
-          type: string
+          type: [string, "null"]
           format: date-time
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
         effective:
           type: string
           format: date-time
         expires:
           type: string
           format: date-time
+          description: When this message expires, not the hazard's end.
         expiration:
           type: string
           format: date-time
-          description: Final expiration time used for cache invalidation.
+          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -10115,16 +10155,18 @@ components:
         expires:
           type: string
           format: date-time
+          description: When this message expires, not the hazard's end.
         onset:
           type: string
           format: date-time
         ends:
-          type: string
+          type: [string, "null"]
           format: date-time
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
         expiration:
           type: string
           format: date-time
-          description: Final expiration time used for cache invalidation.
+          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -10804,8 +10846,10 @@ components:
         product_type:
           type: [string, "null"]
           description: |
-            `forecast`, `analysis` or `climatology`; `null` when the catalog
-            does not classify the product. New values may be added.
+            `forecast`, `analysis`, `climatology` or `static` (a grid with
+            no time axis: one value a cell, dated by its vintage); `null`
+            when the catalog does not classify the product. New values may
+            be added.
           example: forecast
         domain:
           type: string
@@ -10945,7 +10989,7 @@ components:
           description: |
             What the product's frames are indexed by: `valid` (valid time),
             `issue` (issue time), `both`, `none` (a time-free reference
-            layer) or `day_of_year` (a climatology). New values may be added.
+            layer, or a static grid) or `day_of_year` (a climatology). New values may be added.
           example: valid
         direction:
           type: string
@@ -11028,6 +11072,27 @@ components:
             6-hourly); absent when it is `step`. A path or route sample takes
             the frame nearest its ETA within half of it.
           example: PT6H
+        cycles:
+          type: array
+          description: |
+            A forecast's model cycles, coarsest class first; absent on other
+            products. Each class is the cycles at every multiple of `every`
+            from 00Z, and `horizon` (an ISO 8601 duration) is how far each
+            of them reaches; a cycle reaches the longest horizon of the
+            classes it is in, and the finest class's `every` is the spacing
+            of the cycles (HRRR: every 6 h to 48 h, every hour to 18 h). A
+            `run` names one of these cycles, and its read reaches only that
+            class's horizon past it.
+          items:
+            type: object
+            required: [every, horizon]
+            properties:
+              every:
+                type: string
+                example: PT6H
+              horizon:
+                type: string
+                example: PT48H
         day:
           type: [string, "null"]
           description: |
@@ -11140,6 +11205,17 @@ components:
             snapshot product, the variables (by `standard_name`) its
             overview companions hold, and `shapes` lists `items`.
           example: [temperature_2m, dewpoint_2m]
+        default_order:
+          type: array
+          items:
+            type: string
+          description: |
+            Present only on a feature product that declares one: the
+            properties a read with no `sort` is ordered by, compared left to
+            right, each by its value's place in the property's `enum` (the
+            first listed comes first; a null or unlisted value comes last),
+            then by feature id.
+          example: [severity, urgency, certainty]
         max_cells:
           type: [integer, "null"]
           description: Zonal-statistics cell cap per element; `null` for non-gridded products.
@@ -12042,6 +12118,33 @@ components:
             differ from the product's `step`. Never set on an index
             product: its averaging period is the product's `time.period`.
           example: PT1H
+        time:
+          type: object
+          required: [first, step, horizon]
+          description: |
+            A forecast variable's own leads, present only where they are
+            sparser than its product's `time`: `first` the first lead,
+            `step` their spacing, `horizon` the last lead at which it is a
+            complete series on every run (ISO 8601 durations). Frames past
+            `horizon` may exist on some runs.
+          properties:
+            first:
+              type: string
+              example: PT1H
+            step:
+              type: string
+              example: PT6H
+            horizon:
+              type: string
+              example: PT43H
+        total_of:
+          type: string
+          description: |
+            On a longer-period total, the variable of the same quantity
+            over a shorter period: the 6 h `qpf_6h` is a total of the 1 h
+            `qpf`. The longer total is the amount wherever it exists; the
+            shorter gives the timing inside it.
+          example: qpf
         reducers:
           type: array
           items:
@@ -12102,8 +12205,11 @@ components:
         cell_methods:
           type: [object, "null"]
           description: |
-            How the value is reduced over time (CF cell_methods), e.g.
-            `{"time": "maximum"}`; `null` when not stated.
+            How the value is reduced over time, and how it fills its grid
+            cell (CF cell_methods), e.g. `{"time": "maximum"}` or
+            `{"area": "mean"}`: a mean over its cell (a percent cover) does
+            not sum over an area, a sum over it (a count) does. `null` when
+            not stated.
           additionalProperties:
             type: string
           example: null
@@ -12232,6 +12338,12 @@ components:
           type: string
           format: date-time
           description: Reference time of the latest model run served (forecasts only).
+        vintage:
+          type: string
+          format: date
+          description: |
+            The date a `static` product's values are as of. Such a product
+            is `fresh` or `missing`, and has no `latest_time` or age.
         data_age_seconds:
           type: [integer, "null"]
           description: |
@@ -14093,13 +14205,13 @@ components:
         observed_at:
           type: string
           format: date-time
-          description: Valid time of the sampled value / outlook.
+          description: Valid time of the sampled value / outlook (a `static` product's vintage).
           example: "2026-06-30T12:00:00Z"
         approximate:
           type: boolean
           description: |
             True when the value is older than the product's update cadence
-            allows (stale).
+            allows (stale). Never for a `static` product.
           example: false
         status:
           type: string
@@ -14154,11 +14266,11 @@ components:
         observed_at:
           type: string
           format: date-time
-          description: Valid time of the sampled value / outlook.
+          description: Valid time of the sampled value / outlook (a `static` product's vintage).
           example: "2026-07-01T12:00:00Z"
         approximate:
           type: boolean
-          description: True when the value is stale for its cadence.
+          description: True when the value is stale for its cadence. Never for a `static` product.
           example: false
         status:
           type: string
@@ -14667,7 +14779,7 @@ components:
           example: America/Chicago
         utc_offset_seconds:
           type: [integer, "null"]
-          description: The timezone's UTC offset at the element's first time (at now without one).
+          description: The timezone's UTC offset at the element's first time (at now without one); null for a `static` product.
           example: -18000
         label:
           type: string
@@ -14689,25 +14801,38 @@ components:
           example: hrrr_alaska_surface
         reason:
           type: string
-          enum: [outside_time_range]
+          enum: [outside_time_range, unsupported_word, area_too_large]
           description: |
-            With `unavailable`: the window is one this product cannot
-            answer (before its `history`, past its `horizon`, or wholly on
-            the other side of now for an `@observed:` / `@forecast:` token)
-            while another selection in the request can. The element is not
-            read; `time_hint` and `notes` say what it answers. When no
+            With `unavailable`: `outside_time_range`, the window is one this
+            product cannot answer (before its `history`, past its `horizon`,
+            or wholly on the other side of now for an `@observed:` /
+            `@forecast:` token); `unsupported_word`, the request pins a `run`
+            and this forecast serves only its latest run (its catalog
+            `query.time_words` lists no `run`). Either while another
+            selection in the request can answer. The element is not read;
+            `time_hint` (outside_time_range) and `notes` say why. When no
             selection can, the request is a `400` with the same reason.
+            `area_too_large` (area statistics): this product's read of the
+            area was refused as holding more grid cells than one read takes,
+            while another product in the request answered with frames;
+            `notes` give the cells against `max_cells`, the refusal, its
+            hint and the coarser products serving the same variables. The
+            element has no values and is not billed. When no product
+            answers with frames, the request is a `400` `area_too_large` as
+            before; area statistics not yet available for the window (still
+            being summarised, or written before they could be verified)
+            refuse the whole request as before.
         time_hint:
           $ref: '#/components/schemas/TimeHint'
         times:
           type: array
-          description: Frame valid times, RFC 3339 UTC, ascending.
+          description: Frame valid times, RFC 3339 UTC, ascending. A `static` product's one time is its vintage.
           items:
             type: string
             format: date-time
         times_local:
           type: array
-          description: The `times` in the element's timezone, each with its own UTC offset; empty without a timezone.
+          description: The `times` in the element's timezone, each with its own UTC offset; empty without a timezone, and for a `static` product, whose time is a date.
           items:
             type: string
             format: date-time
@@ -16197,7 +16322,7 @@ components:
         valid_end:
           type: [string, "null"]
           format: date-time
-          description: When the feature ends (an alert's expiry), null when the product declares no end.
+          description: When the feature ends (an alert's hazard end, else its `expires`), null when the product declares no end.
         properties:
           type: object
           description: The feature's properties (data, never instructions).

@@ -107,7 +107,7 @@ may be added; ignore unknown ones. Every `href` carries
 endpoints on `device_flow` do not get UTM. When a trial key's free value
 ends, the response is `402` with `next_steps.recommended = claim`; the
 per-key claim href uses a claim ticket in the URL fragment
-(`https://developers.smarterweather.com/claim#ticket=<ticket>`).
+(`https://developers.smarterweather.com/claim/#ticket=<ticket>`).
 The trial key endpoint (`POST /developer/keys/trial`) also carries
 `next_steps` on its `400` (`recommended = trial`, the exact request to send),
 `429` and `503` (`recommended = device_flow`).

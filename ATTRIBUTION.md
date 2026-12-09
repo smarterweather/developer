@@ -52,7 +52,7 @@ SPoRT Land Information System.
 
 ### National Oceanic and Atmospheric Administration
 
-Reference tables: NWS zones, counties and offices, NEXRAD and GHCN-D station lists, the METAR station table and the climate normals archive. Climate Prediction Center Outlooks; GOES ABI Satellite Imagery; GOES-19 Geostationary Lightning Mapper; Global Forecast System; High-Resolution Rapid Refresh; Hurricane Hunter Reconnaissance; MADIS Integrated Observations; Multi-Radar/Multi-Sensor System; NOAA 1991-2020 U.S. Climate Normals (Gridded); NOAA AI Global Ensemble Forecast System (AIGEFS); NOAA AI Global Forecast System (AIGFS); NOAA CPC UV Index Forecast; NWS HeatRisk; National Blend of Models; National Hurricane Center; Next Generation Weather Radar; Rapid Refresh Forecast System; Real-Time Mesoscale Analysis; Storm Prediction Center; Unrestricted Mesoscale Analysis; WPC Excessive Rainfall Outlook; Winter Storm Severity Index.
+Reference tables (NWS zones, counties and offices, NEXRAD and GHCN-D station lists, the METAR station table and the climate normals archive) and aviation weather observations (METAR) from the Aviation Weather Center. Climate Prediction Center Outlooks; GOES ABI Satellite Imagery; GOES-19 Geostationary Lightning Mapper; Global Forecast System; High-Resolution Rapid Refresh; Hurricane Hunter Reconnaissance; MADIS Integrated Observations; Multi-Radar/Multi-Sensor System; NOAA 1991-2020 U.S. Climate Normals (Gridded); NOAA AI Global Ensemble Forecast System (AIGEFS); NOAA AI Global Forecast System (AIGFS); NOAA CPC UV Index Forecast; NWS HeatRisk; National Blend of Models; National Hurricane Center; Next Generation Weather Radar; Rapid Refresh Forecast System; Real-Time Mesoscale Analysis; Storm Prediction Center; Unrestricted Mesoscale Analysis; WPC Excessive Rainfall Outlook; Winter Storm Severity Index.
 
 - License: Public domain (U.S. Government work)
 - Attribution: Data provided by NOAA/NWS
@@ -2380,6 +2380,15 @@ Time zone boundaries.
 - Obligation: required, met by the OpenStreetMap credit
 - Basis: Project README, Licenses: the data are ODbL 1.0 (derived from OpenStreetMap), so the OpenStreetMap credit covers them.
 
+### USDA Forest Service
+
+Percent tree canopy cover over the contiguous US (tree_canopy_conus): NLCD Tree Canopy Cover v2025-6, year 2025, block-meaned from 30 m to 500 m.
+
+- License: Public domain (U.S. Government work)
+- Terms: https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/
+- Obligation: none
+- Basis: 17 U.S.C. §105, and the product metadata's CC0 waiver; the gateway's citation line is a request scoped to publications (rights.sources.usfs).
+
 ### U.S. Geological Survey (GNIS, PAD-US 4.1, GMTED2010)
 
 Place codes and the names and points of unincorporated communities (GNIS), park boundaries (PAD-US 4.1) and the terrain heights behind the GOES true color Rayleigh correction (GMTED2010).
@@ -2404,7 +2413,7 @@ When you build on the Smarter Weather API or MCP server, you remain
 responsible for complying with upstream license and attribution requirements
 for any data you redistribute or display: show each source's attribution text
 where its license requires it. See the Developer Terms at
-https://developers.smarterweather.com/legal/terms/.
+https://developers.smarterweather.com/legal/terms.
 
 ## Open source libraries (developer-facing)
 
