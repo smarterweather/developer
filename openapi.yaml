@@ -10041,9 +10041,9 @@ components:
           type: string
           format: date-time
         ends:
-          type: string
+          type: [string, "null"]
           format: date-time
-          description: When the hazard ends; the message's `expires` when NWS states no end. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
         effective:
           type: string
           format: date-time
@@ -10054,7 +10054,7 @@ components:
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window; equal to `ends`.
+          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -10160,13 +10160,13 @@ components:
           type: string
           format: date-time
         ends:
-          type: string
+          type: [string, "null"]
           format: date-time
-          description: When the hazard ends; the message's `expires` when NWS states no end. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window; equal to `ends`.
+          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
         area_desc:
           type: string
           description: Human-readable affected area.
