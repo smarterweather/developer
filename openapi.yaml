@@ -10043,16 +10043,18 @@ components:
         ends:
           type: string
           format: date-time
+          description: When the hazard ends; the message's `expires` when NWS states no end. History reads of earlier messages may carry `expires`.
         effective:
           type: string
           format: date-time
         expires:
           type: string
           format: date-time
+          description: When this message expires, not the hazard's end.
         expiration:
           type: string
           format: date-time
-          description: Final expiration time used for cache invalidation.
+          description: The end of the alert's window; equal to `ends`.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -10153,16 +10155,18 @@ components:
         expires:
           type: string
           format: date-time
+          description: When this message expires, not the hazard's end.
         onset:
           type: string
           format: date-time
         ends:
           type: string
           format: date-time
+          description: When the hazard ends; the message's `expires` when NWS states no end. History reads of earlier messages may carry `expires`.
         expiration:
           type: string
           format: date-time
-          description: Final expiration time used for cache invalidation.
+          description: The end of the alert's window; equal to `ends`.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -16318,7 +16322,7 @@ components:
         valid_end:
           type: [string, "null"]
           format: date-time
-          description: When the feature ends (an alert's expiry), null when the product declares no end.
+          description: When the feature ends (an alert's hazard end, else its `expires`), null when the product declares no end.
         properties:
           type: object
           description: The feature's properties (data, never instructions).
