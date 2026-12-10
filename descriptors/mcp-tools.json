@@ -2981,6 +2981,38 @@
             },
             "additionalProperties": false,
             "description": "What the map card draws beyond the call's words (guide://smarterweather/views)."
+          },
+          "controls": {
+            "type": "object",
+            "properties": {
+              "city_names": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "major",
+                  "none"
+                ],
+                "description": "City names."
+              },
+              "admin_names": {
+                "type": "boolean",
+                "description": "State and county names (labels for states and counties)."
+              },
+              "state_lines": {
+                "type": "boolean",
+                "description": "State lines."
+              },
+              "county_lines": {
+                "type": "boolean",
+                "description": "County lines (from zoom 8)."
+              },
+              "roads": {
+                "type": "boolean",
+                "description": "Roads (highways, streets and their shields)."
+              }
+            },
+            "additionalProperties": false,
+            "description": "The basemap's switches on the map card, as the user's Layers › Map sets them: true or false turns a group on or off, a choice takes one of its options, a group left out keeps its default. Example: {\"city_names\":\"major\",\"roads\":false,\"county_lines\":false}"
           }
         },
         "required": [
@@ -3208,7 +3240,8 @@
         "smarterweather.dev/strict": false,
         "smarterweather.dev/apps_only_inputs": [
           "card",
-          "scene"
+          "scene",
+          "controls"
         ]
       }
     },
