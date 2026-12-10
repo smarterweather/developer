@@ -2856,6 +2856,31 @@
                           },
                           "description": "[west, south, east, north] in degrees."
                         },
+                        "of": {
+                          "type": "object",
+                          "properties": {
+                            "product": {
+                              "type": "string",
+                              "description": "That product's id."
+                            },
+                            "feature_id": {
+                              "type": "string",
+                              "description": "Selects the feature whose top-level GeoJSON id, as a string, equals it."
+                            },
+                            "filter": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Selects each feature whose properties satisfy every expression."
+                            }
+                          },
+                          "required": [
+                            "product"
+                          ],
+                          "additionalProperties": false,
+                          "description": "In place of a ring or bbox: a feature of a product with no time axis that takes area by reference, picked as area picks one."
+                        },
                         "points": {
                           "type": "array",
                           "items": {
@@ -2972,7 +2997,7 @@
                       ],
                       "additionalProperties": false
                     },
-                    "description": "Up to 24 marks drawn on the map in list order: pin {at}; label {at, label}; callout {at, label}, numbered; circle {at, radius_km}; area {ring or bbox}; path {points, times?: a head at the frame's time}; arrow {from, to}; spotlight {at with radius_km, ring or bbox}: dims the rest, one per list. Any mark takes label, id, tone and when, which scopes it to a time range; a label writes the frame's time as `{time}`."
+                    "description": "Up to 24 marks drawn on the map in list order: pin {at}; label {at, label}; callout {at, label}, numbered; circle {at, radius_km}; area {ring, bbox or of}; path {points, times?: a head at the frame's time}; arrow {from, to}; spotlight {at with radius_km, ring, bbox or of}: dims the rest, one per list. Any mark takes label, id, tone and when, which scopes it to a time range; a label writes the frame's time as `{time}`."
                   }
                 },
                 "additionalProperties": false,
