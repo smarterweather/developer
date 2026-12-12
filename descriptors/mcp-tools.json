@@ -2879,7 +2879,7 @@
                             "product"
                           ],
                           "additionalProperties": false,
-                          "description": "In place of a ring or bbox: a feature of a product with no time axis that takes area by reference, picked as area picks one."
+                          "description": "A feature of a product with no time axis that takes area by reference. It draws the edge; with no location, bbox or area, it frames the map."
                         },
                         "points": {
                           "type": "array",
