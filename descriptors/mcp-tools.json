@@ -51,7 +51,7 @@
             "additionalProperties": {}
           },
           "map": {
-            "description": "Its map (its own layer, or the one search_data's `map` names): axes, sibling sectors, `select` (an id and its <family>:<pick>, or a standard name), the render call, and a note.",
+            "description": "Its map (its own layer, or the one search_data's `map` names): axes, sibling sectors, `select` (an id and its <family>:<pick>, or a standard name), or `isolines` for a layer that draws lines only, the render call, and a note.",
             "type": "object",
             "properties": {},
             "additionalProperties": {}
