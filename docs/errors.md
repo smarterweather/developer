@@ -337,8 +337,17 @@ still have settled: check your wallet before paying again.
   `map_only`, an array of `{token, product, call}` objects, one per
   distinct `render` call in select order (tokens that draw the same layer
   share one entry, under the first token): `call` draws it (absent when
-  the connection does not list `render`), and `suggested_call` is the
-  first of them. Nothing in the select is read.
+  the connection does not list `render`; when the layer needs a place and
+  the select sent none, `detail` asks you to add `location`), and
+  `suggested_call` is the first of them. A bare standard name that only
+  map layers draw gets one entry per layer that draws it, so one `token`
+  can head several entries and one `product` can appear under several
+  tokens: key an entry by its `token` and `product` together. A place in
+  one layer's region keeps that layer only, drawn at the place. With no
+  place, a place in no layer's region, a place that does not resolve, or
+  a `bbox` across the antimeridian, each layer's `call` draws it over its
+  own region, and `detail` says why.
+  Nothing in the select is read.
 - A `400` or `404` problem from the API behind a tool reaches you as the
   API sent it, `next_steps` included (for example `outside-coverage`).
 - Every `5xx` carries a fixed, generic `detail`. When the API behind a tool
