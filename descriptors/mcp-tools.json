@@ -1552,6 +1552,11 @@
                             "type": "string"
                           },
                           "end": {
+                            "type": "string",
+                            "description": "The last passing frame."
+                          },
+                          "end_exclusive": {
+                            "description": "The window's close: where the frame after its last passing one begins (start plus hours).",
                             "type": "string"
                           },
                           "start_local": {
@@ -1574,6 +1579,23 @@
                         ],
                         "additionalProperties": {}
                       }
+                    },
+                    "scanned": {
+                      "description": "windows: the span the search examined, the first frame read to the exclusive end of the last; a windows element has no frames.",
+                      "type": "object",
+                      "properties": {
+                        "start": {
+                          "type": "string"
+                        },
+                        "end": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "start",
+                        "end"
+                      ],
+                      "additionalProperties": {}
                     },
                     "passed": {
                       "description": "With windows (or where over an area): the samples that passed.",

@@ -14857,6 +14857,23 @@ components:
           description: With `windows`, the windows found, earliest first (empty when none).
           items:
             $ref: '#/components/schemas/SeriesWindow'
+        scanned:
+          type: object
+          description: |
+            With `windows`, the span the search examined: the valid time of
+            the first frame read and the exclusive end of the last (its
+            valid time plus the step before it). Hours outside it were not
+            examined, so they are neither inside nor outside a window. The
+            element carries windows, not frames, so this is where its time
+            coverage is stated.
+          required: [start, end]
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
         passed:
           type: integer
           description: With `windows` (or `where` over an area), the samples that passed.
@@ -15914,6 +15931,11 @@ components:
         end:
           type: string
           format: date-time
+          description: The valid time of the last passing frame.
+        end_exclusive:
+          type: string
+          format: date-time
+          description: The window's close, `start` plus `hours`, where the frame after its last passing one begins (the series' last frame, the step before it on). The window covers `[start, end_exclusive)`.
         start_local:
           type: string
           format: date-time
