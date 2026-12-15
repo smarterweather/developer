@@ -4612,7 +4612,15 @@ paths:
         do) is not read at a run: beside a selection that takes `run` its
         elements are `unavailable` with reason `unsupported_word`; when no
         selection takes it, the request is a `400` (`unsupported_word`
-        `run`, with a `suggested_call` that drops it). It returns that run alone, with only its own leads;
+        `run`, with a `suggested_call` that drops it). A forecast whose
+        catalog declares `time.run_history` holds a run until the first
+        00:00 UTC after its start plus `run_history`; an older run, or one
+        later than now, is not read: when no selection can answer, a `400`
+        `run_not_held` with the held runs (newest first, at most 24) in
+        `valid_values` and a `suggested_call` on the newest (with several
+        products refused, the newest run all of them hold; one that drops
+        `run` when none is known); beside one that can, its elements are
+        `unavailable` with reason `run_not_held`. It returns that run alone, with only its own leads;
         without it, each valid time holds the newest run that reaches it.
         With `stats` or `windows`, `run` reduces the whole run
         and takes no other time word. A window entirely past a forecast's
@@ -6617,11 +6625,20 @@ components:
         it, so a shorter newest run is followed by an older, longer one;
         `run_spans` says which run serves which times and `notes` where
         the run changes. With `run`, that run alone, with only its own
-        leads.
+        leads. A product whose catalog declares `time.run_history` holds
+        a run until the first 00:00 UTC after its start plus
+        `run_history`; a product without it is not gated. An older run,
+        or one later than now, is not read: beside a selection that can
+        answer, that product's elements are `unavailable` with reason
+        `run_not_held`; when none can, the request is a `400`
+        `run_not_held` whose `valid_values` lists the held runs, newest
+        first, and whose `suggested_call` reads the newest. With several
+        products refused, that is the newest run every one of them holds
+        on its own cycles. When no held run is known (or none is held by
+        all), `valid_values` is absent and `suggested_call` drops `run`.
       schema:
         type: string
         format: date-time
-      example: '2026-10-14T12:00:00Z'
     SeriesAtQuery:
       name: at
       in: query
@@ -7585,7 +7602,9 @@ components:
             `unknown_product`, `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
-            `too_many_elements`, `outside_time_range`, `outside_coverage`,
+            `too_many_elements`, `outside_time_range`, `run_not_held` (a
+            pinned `run` older than its product holds, or later than now;
+            `valid_values` lists the held runs), `outside_coverage`,
             `daylight_unavailable`, `aggregate_not_declared` (a statistic
             over a property whose declared `aggregate` does not allow it),
             `partition_required` (a sum, sort, ordered filter or `count_by`
@@ -11093,6 +11112,18 @@ components:
               horizon:
                 type: string
                 example: PT48H
+        run_history:
+          type: string
+          description: |
+            How long a forecast grid that takes `run` holds a run's files, an
+            ISO 8601 duration: the earliest day the storage lifecycle expires
+            the product's files, or makes them unreadable. A run is held
+            until the first 00:00 UTC after its start plus `run_history`.
+            `GET /v1/series` refuses an older run, or one later than now,
+            with `run_not_held`. Absent on a product that does not take
+            `run`, on one whose run is not a model cycle, and on one whose
+            files no lifecycle rule expires.
+          example: P2D
         day:
           type: [string, "null"]
           description: |
@@ -14801,14 +14832,16 @@ components:
           example: hrrr_alaska_surface
         reason:
           type: string
-          enum: [outside_time_range, unsupported_word, area_too_large]
+          enum: [outside_time_range, unsupported_word, run_not_held, area_too_large]
           description: |
             With `unavailable`: `outside_time_range`, the window is one this
             product cannot answer (before its `history`, past its `horizon`,
             or wholly on the other side of now for an `@observed:` /
             `@forecast:` token); `unsupported_word`, the request pins a `run`
             and this forecast serves only its latest run (its catalog
-            `query.time_words` lists no `run`). Either while another
+            `query.time_words` lists no `run`); `run_not_held`, the pinned
+            `run` is older than this product holds (catalog
+            `time.run_history`) or later than now. Each while another
             selection in the request can answer. The element is not read;
             `time_hint` (outside_time_range) and `notes` say why. When no
             selection can, the request is a `400` with the same reason.
