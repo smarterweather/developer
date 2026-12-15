@@ -316,7 +316,7 @@ status per tool call, so key on `type`, then `status`. Argument, location,
 dataset and rate-limit problems add a [`reason`](#reason): `input_validation`,
 `location_required`, `location_conflict`,
 `coordinates_incomplete`, `coordinates_out_of_range`, `location_not_found`,
-`location_ambiguous`, `unknown_dataset`, `rpm_exceeded`, `daily_exceeded`,
+`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`,
 `wallet_limited`, or `output_validation` on a `500`. A `payment-required`
 quote carries none. A re-quote after settlement failed carries
 `settlement_rejected` (the facilitator refused your authorization, for
@@ -332,6 +332,13 @@ still have settled: check your wallet before paying again.
   question. An ambiguous place
   name adds `candidates`, an array of `{name}` objects to offer the user
   (names only, no coordinates).
+- A `get_data` select naming a map layer, which `render` draws and
+  `get_data` does not read, is `not-found` with reason `map_only`. It adds
+  `map_only`, an array of `{token, product, call}` objects, one per
+  distinct `render` call in select order (tokens that draw the same layer
+  share one entry, under the first token): `call` draws it (absent when
+  the connection does not list `render`), and `suggested_call` is the
+  first of them. Nothing in the select is read.
 - A `400` or `404` problem from the API behind a tool reaches you as the
   API sent it, `next_steps` included (for example `outside-coverage`).
 - Every `5xx` carries a fixed, generic `detail`. When the API behind a tool
