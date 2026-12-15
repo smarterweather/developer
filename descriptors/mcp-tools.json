@@ -203,7 +203,7 @@
                   ]
                 },
                 "boundaries": {
-                  "description": "With include boundaries: containing-boundary ids per reference layer (state, county, zone, office), each an `area` reference get_data takes as {product, feature_id}.",
+                  "description": "With include boundaries: containing-boundary ids per reference layer (state, county, zone, office), each an `area` reference get_data takes as {product, feature_id}, as does render's scene mark `of`.",
                   "type": "object",
                   "properties": {},
                   "additionalProperties": {
@@ -2908,7 +2908,7 @@
                             "product"
                           ],
                           "additionalProperties": false,
-                          "description": "A feature of a product with no time axis that takes area by reference. It draws the edge; with no location, bbox or area, it frames the map."
+                          "description": "A boundary (get_context ids): parts, holes kept; no vertex limit. It draws the edge; with no location, bbox or area, it frames the map."
                         },
                         "points": {
                           "type": "array",
@@ -3238,6 +3238,30 @@
               ],
               "additionalProperties": {}
             }
+          },
+          "facts": {
+            "description": "Map: per weather layer and line set drawn, its variable, units, time, legend, isoline interval, and extremes over the rendered view and the requested area (each end with its point and basis: source_cells, the product grid's own, or frame_cells, the drawn frame's, resampled from it; at_most or at_least bounds an end not proven exact), and values_call: the get_data call that reads the exact max and min.",
+            "type": "object",
+            "properties": {
+              "extent": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "product": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "additionalProperties": {}
           },
           "station_id": {},
           "observed_at": {},
