@@ -906,6 +906,13 @@
               "additionalProperties": {}
             }
           },
+          "caveats": {
+            "description": "What to know before using these products (the catalog's quality.caveats), once per product.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "results": {
             "type": "array",
             "items": {
