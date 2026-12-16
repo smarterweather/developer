@@ -518,7 +518,7 @@
             "type": "string"
           },
           "run": {
-            "description": "Time: a model run (reference time), or `latest` (non-empty).",
+            "description": "Time: pin a run (RFC 3339); `latest` pins none (non-empty).",
             "type": "string"
           },
           "step": {

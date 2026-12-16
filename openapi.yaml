@@ -4607,10 +4607,12 @@ paths:
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
         3339) pins a forecast model cycle and composes with `hours` or
         `start` and `end`; it is a `400` on any other product that is not
-        a `forecast`. A forecast whose catalog `query.time_words` lists no
-        `run` (its stores keep only the latest run, as a daily product's
-        do) is not read at a run: beside a selection that takes `run` its
-        elements are `unavailable` with reason `unsupported_word`; when no
+        a `forecast`. `run=latest` pins none: it is the read without `run`,
+        on every product and beside `at`. A forecast whose catalog
+        `query.time_words` lists no `run` (its stores keep only the latest
+        run, as a daily product's do) is not read at a run: beside a
+        selection that takes `run` its elements are `unavailable` with
+        reason `unsupported_word`; when no
         selection takes it, the request is a `400` (`unsupported_word`
         `run`, with a `suggested_call` that drops it). A forecast whose
         catalog declares `time.run_history` holds a run until the first
@@ -5789,7 +5791,8 @@ paths:
 
         `run` (RFC 3339) pins a forecast product's run, beside `hours` or
         `start` and `end`, never `at`; an analysis product does not take
-        it.
+        it. `run=latest` pins none: it is the read without `run`, on every
+        index product and beside `at`.
 
         ### Envelope
 
@@ -5987,7 +5990,7 @@ paths:
         - name: run
           in: query
           required: false
-          description: A forecast product's run (RFC 3339), beside `hours` or `start` and `end`, never `at`.
+          description: A forecast product's run (RFC 3339), beside `hours` or `start` and `end`, never `at`. `latest` pins none, the read without `run`, on every product and beside `at`.
           schema:
             type: string
         - name: limit
@@ -6623,6 +6626,8 @@ components:
       description: |
         Model cycle: the RFC 3339 initialization time of the run to read
         (forecast products only). Absent means the latest run per frame.
+        `latest` is the same as leaving `run` out: it pins no run, so it is
+        taken on every product and beside `at`.
         Without `run`, each valid time holds the newest run that reaches
         it, so a shorter newest run is followed by an older, longer one;
         `run_spans` says which run serves which times and `notes` where
@@ -6639,8 +6644,11 @@ components:
         on its own cycles. When no held run is known (or none is held by
         all), `valid_values` is absent and `suggested_call` drops `run`.
       schema:
-        type: string
-        format: date-time
+        anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            enum: [latest]
     SeriesAtQuery:
       name: at
       in: query
@@ -16048,6 +16056,7 @@ components:
         at:
           type: string
         run:
+          description: RFC 3339. The server also reads `latest`, which pins no run (the read without `run`, on every product and beside `at`), as on the GET route.
           type: string
           format: date-time
         step:
