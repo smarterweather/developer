@@ -4888,7 +4888,9 @@ paths:
         local times; both are null, and `times_local` empty, when the
         timezone cannot be resolved. `view=detailed` adds each element's
         `provenance` (source credits and raw encodings). Each element
-        has a `status`: `ok`; `unavailable` for an empty window;
+        has a `status`: `ok`; `unavailable` for an empty window (with
+        `reason` `variable_not_in_run` when no run served holds the
+        selected variables);
         `out_of_domain` outside the product's catalog `coverage[]` or
         outside the 50 US states and DC (`global` products included), with
         `related` naming a sibling product that covers the point when one
@@ -14832,7 +14834,7 @@ components:
           example: hrrr_alaska_surface
         reason:
           type: string
-          enum: [outside_time_range, unsupported_word, run_not_held, area_too_large]
+          enum: [outside_time_range, unsupported_word, run_not_held, area_too_large, variable_not_in_run]
           description: |
             With `unavailable`: `outside_time_range`, the window is one this
             product cannot answer (before its `history`, past its `horizon`,
@@ -14855,6 +14857,12 @@ components:
             before; area statistics not yet available for the window (still
             being summarised, or written before they could be verified)
             refuse the whole request as before.
+            `variable_not_in_run` (a forecast, first page): unlike the
+            others, the element was read and the read completed, and no run
+            served holds the selected variables; `notes` names them and the
+            newest run, and a later run may hold them. It is billed as a
+            read. An `ok` element whose variable has no values for that
+            reason carries the same note and no `reason`.
         time_hint:
           $ref: '#/components/schemas/TimeHint'
         times:

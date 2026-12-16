@@ -3240,7 +3240,7 @@
             }
           },
           "facts": {
-            "description": "Map: per weather layer and line set drawn, its variable, units, time, legend, isoline interval, and extremes over the rendered view and the requested area (each end with its point and basis: source_cells, the product grid's own, or frame_cells, the drawn frame's, resampled from it; at_most or at_least bounds an end not proven exact), and values_call: the get_data call that reads the exact max and min.",
+            "description": "Map: per weather layer and line set drawn, its variable, units, time, legend, isoline interval, and extremes over the rendered view and the requested area (each end with its point and basis: source_cells, the product grid's own, or frame_cells, the drawn frame's, resampled from it; at_most or at_least bounds an end not proven exact; mask none: they count every cell with data, water included), and values_call: the get_data call that reads the exact max and min, whose answer names its own mask.",
             "type": "object",
             "properties": {
               "extent": {
