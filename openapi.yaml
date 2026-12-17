@@ -2039,7 +2039,9 @@ paths:
         Each feature retains `station_id`, `observed_at`, `elevation_m`,
         `level_count`, `wind_level_count`, and the `derived` indices object
         (see `/v1/soundings/nearest` for field descriptions), plus
-        `valid_time`, the sounding's valid time.
+        `valid_time`, the sounding's valid time. Without `station`, `derived`
+        carries only its original keys (`sbcape` through
+        `bulk_shear_0_6km_kt`); a `station` read carries every key.
       tags: [Observations]
       security:
         - bearerAuth: []
@@ -2111,17 +2113,35 @@ paths:
         - `profile` — the pressure-indexed thermodynamic sounding (mandatory
           + significant-temperature levels merged, sorted surface-first) with
           aligned arrays `pressure_hpa`, `height_m` (null at
-          significant-temperature-only levels), `temperature_c`, `dewpoint_c`,
-          `wind_dir`, `wind_speed_kt`, plus `level_count`.
+          significant-temperature-only levels and where the reported height
+          failed quality control), `temperature_c`, `dewpoint_c`,
+          `wind_dir`, `wind_speed_kt`, plus `level_count`. Values that
+          failed MADIS quality control are left out.
         - `wind_profile` — a height-indexed wind sounding (mandatory +
           significant-wind levels, sorted ascending by height MSL) with aligned
           arrays `height_m`, `wind_dir`, `wind_speed_kt`, plus
-          `wind_level_count`. Use this for hodographs and shear.
+          `wind_level_count`. Use this for hodographs and shear. A mandatory
+          wind whose reported height is missing or fails the check against
+          the sounding's temperatures sits at the hypsometric height of its
+          pressure, computed from the sounding itself.
         - `derived` — server-computed thermodynamic/kinematic indices
           (metric-raw, every field nullable): `sbcape`/`sbcin`,
           `mucape`/`mucin`, `mlcape`/`mlcin` (J/kg); `lifted_index`,
           `k_index`, `total_totals` (°C); `pwat_mm`; `freezing_level_m`;
           `lcl_*`/`lfc_*`/`el_*` pressure and height; `bulk_shear_0_6km_kt`.
+          The sounding engine's keys follow under their own names in SI
+          (`sb_cape`, `srh_0_1km`, `eil_bottom_agl`, `dcape`, ...), so the
+          units are mixed: the keys above are in kt, hPa, °C and m MSL, the
+          engine keys in m/s, Pa, K and m (`_msl` above sea level, `_agl`
+          above ground). CIN is 0 when CAPE is 0 (no LFC) and the parcel's
+          LCL is inside the sounding. CAPE is null when the sounding ends
+          inside the positive area (no EL), and so are the composites that
+          use it. A sounding that ends below 500 hPa has null CAPE and CIN,
+          never 0. When the sounding has no level within 50 m of the
+          station, every value is null except `k_index`, `total_totals`,
+          `lapse_rate_700_500hpa` and the dendritic growth zone (`dgz_*`).
+          Above the highest reported dewpoint the air is taken as dry.
+          The engine's definitions are SPC's SHARPlib 1.4.3.
         - station metadata: `station_id`, `observed_at`, `elevation_m`.
 
         The full `properties` bag is forward-compatible: the data pipeline
