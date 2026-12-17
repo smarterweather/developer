@@ -5478,11 +5478,11 @@ paths:
         names the flag; no features, no charge; the answer is sent with
         `Cache-Control: no-store`). A referenced area behind such a flag
         withholds the elements the same way, naming the referenced
-        product. An `ok` element with no features is decided only on a
-        plain point read (`lat`/`lon` with any time word, no `cursor`, no
-        narrowing `filter`); on a box, area, `nearest`, path, filtered or
-        paged read an empty `ok` is not proof of no risk while a product
-        is between issuances. `meta.sources[]` carries
+        product. For an outlook product, an `ok` element with no features
+        is decided only on a plain point read (`lat`/`lon` with any time
+        word, no `cursor`, no narrowing `filter`) of a product that records
+        its issuances; for any other outlook it may be a quiet outlook or a
+        late one. `meta.sources[]` carries
         each source credit's attribution and license: show the attribution
         where the license requires it (Overture and OpenStreetMap data are
         ODbL).
