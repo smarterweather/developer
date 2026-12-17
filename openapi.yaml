@@ -12268,9 +12268,11 @@ components:
         quantile:
           type: number
           format: double
-          exclusiveMinimum: 0
-          exclusiveMaximum: 1
-          description: On a percentile variable, its quantile (`p10` is 0.1).
+          minimum: 0
+          maximum: 1
+          description: |
+            On a percentile variable, its quantile (`p10` is 0.1). 0 is the
+            lowest ensemble member and 1 the highest.
           example: 0.1
         method_version:
           type: integer
