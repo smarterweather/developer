@@ -372,6 +372,29 @@ paths:
             maxLength: 128
           example: nbm_conus
         - $ref: '#/components/parameters/CatalogIncludeQuery'
+        - name: view
+          in: query
+          required: false
+          description: |
+            `detailed` (the default) returns every variable's full entry.
+            `concise` returns the product's header, `view: concise` and a
+            `variable_index`: one row per variable, a leveled quantity
+            (temperature at every pressure level) one row with its
+            `levels`; `variables` then holds only the full entries named
+            by `variables=` (empty without it).
+          schema:
+            type: string
+            enum: [detailed, concise]
+        - name: variables
+          in: query
+          required: false
+          description: |
+            Comma-separated variables (standard name or stored name) whose
+            full entries `variables` returns, in the product's order. An
+            unknown name returns `404`.
+          schema:
+            type: string
+          example: temperature_2m,dew_point_2m
       responses:
         '200':
           description: The product.
@@ -404,6 +427,12 @@ paths:
                 $ref: '#/components/schemas/CatalogProduct'
         '304':
           $ref: '#/components/responses/CatalogNotModified'
+        '400':
+          description: A `view` other than `detailed` or `concise`, or an empty `variables`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Problem401'
         '402':
@@ -411,7 +440,7 @@ paths:
         '403':
           $ref: '#/components/responses/Problem403'
         '404':
-          description: No catalog product with this id is served on the REST API.
+          description: No catalog product with this id is served on the REST API, or `variables` names a variable it does not have.
           content:
             application/problem+json:
               schema:
@@ -11919,6 +11948,31 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/CatalogVariable'
+            overrides:
+              type: object
+              description: |
+                On a product whose variables come in groups (Surface,
+                Pressure levels, Percentiles): the facts that differ for one
+                group's variables, keyed by group id, each read over the
+                product's own. `stability`, `cost_class`, `quality` and
+                `interpretation` replace the product's whole; `time` and
+                `query` replace it key by key, and `time_absent` and
+                `query_absent` list the product's `time` and `query` keys
+                that do not hold for the group. A variable names its group.
+              additionalProperties:
+                type: object
+                additionalProperties: true
+            view:
+              type: string
+              enum: [concise]
+              description: Present on `view=concise`.
+            variable_index:
+              type: array
+              description: |
+                On `view=concise`: one row per variable, a leveled quantity
+                one row with its levels in order.
+              items:
+                $ref: '#/components/schemas/CatalogVariableIndexRow'
             examples:
               type: array
               description: |
@@ -11941,6 +11995,61 @@ components:
                     type: object
                     additionalProperties: true
 
+    CatalogGroup:
+      type: object
+      description: |
+        A group of a product's variables (Surface, Pressure levels,
+        Percentiles): variables of one group share their facts
+        (`overrides`), run and freshness.
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          example: surface
+        label:
+          type: string
+          example: Surface
+    CatalogVariableIndexRow:
+      type: object
+      description: One row of a product's `variable_index` (`view=concise`).
+      required: [quantity, standard_names, label, units, kind]
+      properties:
+        quantity:
+          type: string
+          description: The standard name, less its level for a leveled quantity.
+          example: temperature
+        standard_names:
+          type: array
+          items:
+            type: string
+          example: [temperature_925hpa, temperature_850hpa]
+        label:
+          type: [string, "null"]
+        units:
+          type: [string, "null"]
+        kind:
+          type: string
+        group:
+          $ref: '#/components/schemas/CatalogGroup'
+        level_units:
+          type: array
+          description: |
+            On a row whose levels' units differ: each level's units, in
+            level order (`units` is then null).
+          items:
+            type: [string, "null"]
+        levels:
+          type: array
+          items:
+            type: object
+            required: [type, value, units]
+            properties:
+              type:
+                type: string
+              value:
+                type: number
+              units:
+                type: string
     CatalogVariable:
       type: object
       description: One variable of a catalog product.
@@ -12116,6 +12225,9 @@ components:
             window:
               type: string
               example: P31D
+        group:
+          $ref: '#/components/schemas/CatalogGroup'
+          description: The variable's group, on a product whose variables come in groups.
         states:
           $ref: '#/components/schemas/CatalogStates'
         events:
@@ -12417,6 +12529,34 @@ components:
             (a forecast valid time says nothing about age; a period not yet
             ended).
           example: 3600
+        groups:
+          type: array
+          description: |
+            On a product whose variables come in groups, when the groups'
+            freshness differs: each group's. The product's own fields are
+            then the oldest (the stalest status, the earliest times, the
+            largest age).
+          items:
+            type: object
+            description: One group's freshness, its fields as the product's.
+            required: [group, data_age_seconds]
+            properties:
+              group:
+                $ref: '#/components/schemas/CatalogGroup'
+              freshness_status:
+                type: string
+                enum: [fresh, stale, missing]
+              latest_time:
+                type: string
+                format: date-time
+              latest_run:
+                type: string
+                format: date-time
+              vintage:
+                type: string
+                format: date
+              data_age_seconds:
+                type: [integer, "null"]
 
     Lightning:
       type: object
@@ -15049,6 +15189,58 @@ components:
             strictest of its stores). Null when unknown.
         ranking:
           $ref: '#/components/schemas/SeriesRanking'
+        groups:
+          type: array
+          description: |
+            On a product whose selected variables come from groups read
+            separately, when the groups' runs, freshness or statuses
+            differ: each group's variables, run, `run_spans`, freshness and
+            status. The element's own `run` is then the newest, its
+            `run_spans` every group's, and its `data_age_seconds` and
+            `freshness_status` the oldest.
+          items:
+            type: object
+            required: [group, variables, data_age_seconds, freshness_status]
+            properties:
+              group:
+                $ref: '#/components/schemas/CatalogGroup'
+              variables:
+                type: array
+                items:
+                  type: string
+              run:
+                type: string
+                format: date-time
+              run_spans:
+                type: array
+                items:
+                  type: object
+                  required: [run, start, end]
+                  properties:
+                    run:
+                      type: string
+                      format: date-time
+                    start:
+                      type: string
+                      format: date-time
+                    end:
+                      type: string
+                      format: date-time
+              data_age_seconds:
+                type: [integer, "null"]
+              freshness_status:
+                type: [string, "null"]
+                enum: [fresh, stale, missing, null]
+              status:
+                type: string
+                description: |
+                  The group's status, as an element's: a group read beside
+                  one refused or left unread carries its own, with `reason`
+                  and `time_hint` saying why its variables are null.
+              reason:
+                type: string
+              time_hint:
+                $ref: '#/components/schemas/TimeHint'
         meta:
           type: object
           required: [timezone]
