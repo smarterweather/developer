@@ -11222,7 +11222,9 @@ components:
           example: stable
         cost_class:
           type: string
-          description: Cost class of the product's data calls.
+          description: |
+            Cost class of the product's data calls: `free`, `data`,
+            `compute`, `signal`, `render`, `decision` or `generative`.
           example: data
         entitlement:
           type: [string, "null"]
