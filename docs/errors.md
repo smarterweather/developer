@@ -320,7 +320,7 @@ status per tool call, so key on `type`, then `status`. Argument, location,
 dataset and rate-limit problems add a [`reason`](#reason): `input_validation`,
 `location_required`, `location_conflict`,
 `coordinates_incomplete`, `coordinates_out_of_range`, `location_not_found`,
-`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`,
+`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`, `monthly_exceeded`,
 `wallet_limited`, or `output_validation` on a `500`. A `payment-required`
 quote carries none. A re-quote after settlement failed carries
 `settlement_rejected` (the facilitator refused your authorization, for
