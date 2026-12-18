@@ -11246,6 +11246,16 @@ components:
             multiple of deg and its cell is half-open, [centre - deg/2,
             centre + deg/2): a feature on an edge is in the cell east
             (north) of it.
+        place_outline:
+          type: boolean
+          description: |
+            Present (true) only when declared, on polygon feature products
+            that take a point and an area: a feature can cover part of a
+            city and not its point. The MCP tool `get_data`, given a city or
+            county by name, then reads the place's outline beside its point
+            and answers the two apart. A REST read is the space it names:
+            for a whole place, send `area` with its boundary
+            (`census_places` or `us_counties`, by `feature_id`).
         swath:
           type: object
           description: |
