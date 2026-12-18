@@ -7,13 +7,20 @@
     {
       "name": "describe_data",
       "title": "Details",
-      "description": "A dataset's variables or properties (standard names, units, categories, bands, aggregates), horizon, step, cadence, freshness, cost class, verified `examples`, an example_query to read values; a map layer's axes (source, region, facts), render call. Free. Call it when a grid or snapshot hit's `call` lacks the variable you need (with no `variable`, it may read only the headline one), or to check meaning, units, horizon or cost; not needed when the hit's `call` already names what you need: run that. Example: {\"dataset_id\": \"<from search_data>\"}.",
+      "description": "A dataset's variable index or properties, horizon, step, cadence, freshness, cost, `examples`, example_query for values; a map layer's axes, render call. Free. Call it when a grid or snapshot hit's `call` lacks the variable you need (with no `variable`, it may read only the headline one), or to check meaning, units, horizon or cost; not needed when the hit's `call` already names what you need: run that. Example: {\"dataset_id\": \"<from search_data>\"}.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "dataset_id": {
             "type": "string",
-            "description": "A dataset id from search_data or get_data (1-80 chars)."
+            "description": "From search_data or get_data (1-80 chars)."
+          },
+          "variables": {
+            "description": "Full entries for these standard names.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -1059,6 +1066,96 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "groups": {
+                      "description": "When the variables were read from different runs or freshness: each group's `variables` and the run they are from; `run` is then the newest of them.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": {}
+                          },
+                          "variables": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "run": {
+                            "type": "string"
+                          },
+                          "run_spans": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "run": {
+                                  "type": "string"
+                                },
+                                "start": {
+                                  "type": "string"
+                                },
+                                "end": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "run",
+                                "start",
+                                "end"
+                              ],
+                              "additionalProperties": {}
+                            }
+                          },
+                          "data_age_seconds": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "freshness_status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "fresh",
+                                  "stale",
+                                  "missing"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "group",
+                          "variables",
+                          "data_age_seconds"
+                        ],
+                        "additionalProperties": {}
+                      }
                     },
                     "timezone": {
                       "description": "The place's IANA timezone.",
@@ -2513,7 +2610,7 @@
             ],
             "hours": 24,
             "select": [
-              "nbm_conus:gust10m"
+              "nbm:gust10m"
             ],
             "stats": [
               "max"
@@ -2549,7 +2646,7 @@
             "hours": 72,
             "location": "Columbus, OH",
             "select": [
-              "nbm_conus:wspd10m"
+              "nbm:wspd10m"
             ],
             "stats": [
               "percentile:90"
