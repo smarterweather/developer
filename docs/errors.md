@@ -100,10 +100,14 @@ now. Relations today: `device_flow` (401 recommended; also carries
 `mint_endpoint`), `get_key`, `quickstart`, `agents`,
 `onboarding_mcp`, `keyless_x402`, `key_handling`, `errors` (on `401`;
 `403` recommends `get_key`), `claim` (on `402` and trial-route `403`),
-`upgrade`, `pricing`, `usage`, `errors` (on `429`), and `coverage`,
+`upgrade`, `pricing`, `usage`, `errors` (on `429`; an [MCP](#mcp) `429`
+for a key's limit carries `pricing` and `errors`, `pricing` recommended,
+and a keyless wallet's carries none), and `coverage`,
 `errors` (on `404`; `coverage` recommended). New relations
 may be added; ignore unknown ones. Every `href` carries
-`utm_source=api&utm_medium=problem-json&utm_campaign=<status>`. Grant
+`utm_source=api&utm_medium=problem-json&utm_campaign=<status>` on the API
+and `utm_source=mcp&utm_medium=mcp&utm_campaign=<response>` on the
+Weather MCP. Grant
 endpoints on `device_flow` do not get UTM. When a trial key's free value
 ends, the response is `402` with `next_steps.recommended = claim`; the
 per-key claim href uses a claim ticket in the URL fragment
@@ -214,7 +218,7 @@ human does open it.
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit. `RateLimit-*` headers say which; `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`; follow `next_steps.upgrade` to raise the limit. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit. `RateLimit-*` headers say which; `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
 | <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on `POST /v1/pois/exposure`). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
@@ -316,7 +320,7 @@ status per tool call, so key on `type`, then `status`. Argument, location,
 dataset and rate-limit problems add a [`reason`](#reason): `input_validation`,
 `location_required`, `location_conflict`,
 `coordinates_incomplete`, `coordinates_out_of_range`, `location_not_found`,
-`location_ambiguous`, `unknown_dataset`, `rpm_exceeded`, `daily_exceeded`,
+`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`,
 `wallet_limited`, or `output_validation` on a `500`. A `payment-required`
 quote carries none. A re-quote after settlement failed carries
 `settlement_rejected` (the facilitator refused your authorization, for
@@ -332,6 +336,22 @@ still have settled: check your wallet before paying again.
   question. An ambiguous place
   name adds `candidates`, an array of `{name}` objects to offer the user
   (names only, no coordinates).
+- A `get_data` select naming a map layer, which `render` draws and
+  `get_data` does not read, is `not-found` with reason `map_only`. It adds
+  `map_only`, an array of `{token, product, call}` objects, one per
+  distinct `render` call in select order (tokens that draw the same layer
+  share one entry, under the first token): `call` draws it (absent when
+  the connection does not list `render`; when the layer needs a place and
+  the select sent none, `detail` asks you to add `location`), and
+  `suggested_call` is the first of them. A bare standard name that only
+  map layers draw gets one entry per layer that draws it, so one `token`
+  can head several entries and one `product` can appear under several
+  tokens: key an entry by its `token` and `product` together. A place in
+  one layer's region keeps that layer only, drawn at the place. With no
+  place, a place in no layer's region, a place that does not resolve, or
+  a `bbox` across the antimeridian, each layer's `call` draws it over its
+  own region, and `detail` says why.
+  Nothing in the select is read.
 - A `400` or `404` problem from the API behind a tool reaches you as the
   API sent it, `next_steps` included (for example `outside-coverage`).
 - Every `5xx` carries a fixed, generic `detail`. When the API behind a tool
@@ -349,12 +369,17 @@ still have settled: check your wallet before paying again.
   and stop, not a retryable `503`.
 - `next_steps` appears on `401`, `402` (`trial-ended`, `payment-required`),
   `403` (trial keys), `404` (`outside-coverage`, and `not-found` for a
-  place), `429` (`rate-limit-exceeded`) and on the `503` a
+  place), `429` (`rate-limit-exceeded` for a key) and on the `503` a
   keyless x402 call gets while the payment rail is unavailable.
 - `rate-limit-exceeded` covers a key over its limit and a keyless x402
   wallet over its per-minute limit; it carries `retry_after_seconds` in
   place of the `Retry-After` header and no `PaymentRequired`, so x402
-  clients do not treat it as payable.
+  clients do not treat it as payable. For a key, `detail` is a message
+  you can show a person. It says when the limit resets or how long to
+  wait, then links to the plans page and to the
+  [`rate-limit-exceeded`](#rate-limit-exceeded) entry. Its `next_steps`
+  recommends `pricing` and also carries `errors`. A wallet over its
+  limit (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
   REST names. On a trial key, a served, failed or `trial-ended` result also

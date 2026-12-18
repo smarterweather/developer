@@ -372,6 +372,29 @@ paths:
             maxLength: 128
           example: nbm_conus
         - $ref: '#/components/parameters/CatalogIncludeQuery'
+        - name: view
+          in: query
+          required: false
+          description: |
+            `detailed` (the default) returns every variable's full entry.
+            `concise` returns the product's header, `view: concise` and a
+            `variable_index`: one row per variable, a leveled quantity
+            (temperature at every pressure level) one row with its
+            `levels`; `variables` then holds only the full entries named
+            by `variables=` (empty without it).
+          schema:
+            type: string
+            enum: [detailed, concise]
+        - name: variables
+          in: query
+          required: false
+          description: |
+            Comma-separated variables (standard name or stored name) whose
+            full entries `variables` returns, in the product's order. An
+            unknown name returns `404`.
+          schema:
+            type: string
+          example: temperature_2m,dew_point_2m
       responses:
         '200':
           description: The product.
@@ -404,6 +427,12 @@ paths:
                 $ref: '#/components/schemas/CatalogProduct'
         '304':
           $ref: '#/components/responses/CatalogNotModified'
+        '400':
+          description: A `view` other than `detailed` or `concise`, or an empty `variables`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Problem401'
         '402':
@@ -411,7 +440,7 @@ paths:
         '403':
           $ref: '#/components/responses/Problem403'
         '404':
-          description: No catalog product with this id is served on the REST API.
+          description: No catalog product with this id is served on the REST API, or `variables` names a variable it does not have.
           content:
             application/problem+json:
               schema:
@@ -2039,7 +2068,9 @@ paths:
         Each feature retains `station_id`, `observed_at`, `elevation_m`,
         `level_count`, `wind_level_count`, and the `derived` indices object
         (see `/v1/soundings/nearest` for field descriptions), plus
-        `valid_time`, the sounding's valid time.
+        `valid_time`, the sounding's valid time. Without `station`, `derived`
+        carries only its original keys (`sbcape` through
+        `bulk_shear_0_6km_kt`); a `station` read carries every key.
       tags: [Observations]
       security:
         - bearerAuth: []
@@ -2111,17 +2142,35 @@ paths:
         - `profile` — the pressure-indexed thermodynamic sounding (mandatory
           + significant-temperature levels merged, sorted surface-first) with
           aligned arrays `pressure_hpa`, `height_m` (null at
-          significant-temperature-only levels), `temperature_c`, `dewpoint_c`,
-          `wind_dir`, `wind_speed_kt`, plus `level_count`.
+          significant-temperature-only levels and where the reported height
+          failed quality control), `temperature_c`, `dewpoint_c`,
+          `wind_dir`, `wind_speed_kt`, plus `level_count`. Values that
+          failed MADIS quality control are left out.
         - `wind_profile` — a height-indexed wind sounding (mandatory +
           significant-wind levels, sorted ascending by height MSL) with aligned
           arrays `height_m`, `wind_dir`, `wind_speed_kt`, plus
-          `wind_level_count`. Use this for hodographs and shear.
+          `wind_level_count`. Use this for hodographs and shear. A mandatory
+          wind whose reported height is missing or fails the check against
+          the sounding's temperatures sits at the hypsometric height of its
+          pressure, computed from the sounding itself.
         - `derived` — server-computed thermodynamic/kinematic indices
           (metric-raw, every field nullable): `sbcape`/`sbcin`,
           `mucape`/`mucin`, `mlcape`/`mlcin` (J/kg); `lifted_index`,
           `k_index`, `total_totals` (°C); `pwat_mm`; `freezing_level_m`;
           `lcl_*`/`lfc_*`/`el_*` pressure and height; `bulk_shear_0_6km_kt`.
+          The sounding engine's keys follow under their own names in SI
+          (`sb_cape`, `srh_0_1km`, `eil_bottom_agl`, `dcape`, ...), so the
+          units are mixed: the keys above are in kt, hPa, °C and m MSL, the
+          engine keys in m/s, Pa, K and m (`_msl` above sea level, `_agl`
+          above ground). CIN is 0 when CAPE is 0 (no LFC) and the parcel's
+          LCL is inside the sounding. CAPE is null when the sounding ends
+          inside the positive area (no EL), and so are the composites that
+          use it. A sounding that ends below 500 hPa has null CAPE and CIN,
+          never 0. When the sounding has no level within 50 m of the
+          station, every value is null except `k_index`, `total_totals`,
+          `lapse_rate_700_500hpa` and the dendritic growth zone (`dgz_*`).
+          Above the highest reported dewpoint the air is taken as dry.
+          The engine's definitions are SPC's SHARPlib 1.4.3.
         - station metadata: `station_id`, `observed_at`, `elevation_m`.
 
         The full `properties` bag is forward-compatible: the data pipeline
@@ -3620,9 +3669,9 @@ paths:
       operationId: getGeocodeSearch
       summary: Forward-geocode a place name or US ZIP.
       description: |
-        Returns location candidates matching either a 5-digit US `zipcode`
+        Returns location candidates matching either a 5-digit US `zip`
         or a `city` (with optional `state` disambiguator). Exactly one
-        of `city` or `zipcode` must be supplied.
+        of `city` or `zip` must be supplied; sending both is a 400.
 
         A `city` search returns at most 10 place rows plus up to 64
         `county` rows (a county-equivalent whose legal name is `city`,
@@ -3661,7 +3710,7 @@ paths:
           in: query
           required: false
           description: |
-            City name to resolve. Mutually exclusive with `zipcode`.
+            City name to resolve. Mutually exclusive with `zip`.
             Permits the same character set as `autosuggest.input`.
           schema:
             type: string
@@ -3673,12 +3722,12 @@ paths:
           required: false
           description: |
             Optional 2-letter US state code or full state name to
-            disambiguate the city query. Ignored when `zipcode` is set.
+            disambiguate the city query. Ignored when `zip` is set.
           schema:
             type: string
             maxLength: 64
           example: "IL"
-        - name: zipcode
+        - name: zip
           in: query
           required: false
           description: |
@@ -4607,12 +4656,22 @@ paths:
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
         3339) pins a forecast model cycle and composes with `hours` or
         `start` and `end`; it is a `400` on any other product that is not
-        a `forecast`. A forecast whose catalog `query.time_words` lists no
-        `run` (its stores keep only the latest run, as a daily product's
-        do) is not read at a run: beside a selection that takes `run` its
-        elements are `unavailable` with reason `unsupported_word`; when no
+        a `forecast`. `run=latest` pins none: it is the read without `run`,
+        on every product and beside `at`. A forecast whose catalog
+        `query.time_words` lists no `run` (its stores keep only the latest
+        run, as a daily product's do) is not read at a run: beside a
+        selection that takes `run` its elements are `unavailable` with
+        reason `unsupported_word`; when no
         selection takes it, the request is a `400` (`unsupported_word`
-        `run`, with a `suggested_call` that drops it). It returns that run alone, with only its own leads;
+        `run`, with a `suggested_call` that drops it). A forecast whose
+        catalog declares `time.run_history` holds a run until the first
+        00:00 UTC after its start plus `run_history`; an older run, or one
+        later than now, is not read: when no selection can answer, a `400`
+        `run_not_held` with the held runs (newest first, at most 24) in
+        `valid_values` and a `suggested_call` on the newest (with several
+        products refused, the newest run all of them hold; one that drops
+        `run` when none is known); beside one that can, its elements are
+        `unavailable` with reason `run_not_held`. It returns that run alone, with only its own leads;
         without it, each valid time holds the newest run that reaches it.
         With `stats` or `windows`, `run` reduces the whole run
         and takes no other time word. A window entirely past a forecast's
@@ -4880,7 +4939,9 @@ paths:
         local times; both are null, and `times_local` empty, when the
         timezone cannot be resolved. `view=detailed` adds each element's
         `provenance` (source credits and raw encodings). Each element
-        has a `status`: `ok`; `unavailable` for an empty window;
+        has a `status`: `ok`; `unavailable` for an empty window (with
+        `reason` `variable_not_in_run` when no run served holds the
+        selected variables);
         `out_of_domain` outside the product's catalog `coverage[]` or
         outside the 50 US states and DC (`global` products included), with
         `related` naming a sibling product that covers the point when one
@@ -5417,11 +5478,11 @@ paths:
         names the flag; no features, no charge; the answer is sent with
         `Cache-Control: no-store`). A referenced area behind such a flag
         withholds the elements the same way, naming the referenced
-        product. An `ok` element with no features is decided only on a
-        plain point read (`lat`/`lon` with any time word, no `cursor`, no
-        narrowing `filter`); on a box, area, `nearest`, path, filtered or
-        paged read an empty `ok` is not proof of no risk while a product
-        is between issuances. `meta.sources[]` carries
+        product. For an outlook product, an `ok` element with no features
+        is decided only on a plain point read (`lat`/`lon` with any time
+        word, no `cursor`, no narrowing `filter`) of a product that records
+        its issuances; for any other outlook it may be a quiet outlook or a
+        late one. `meta.sources[]` carries
         each source credit's attribution and license: show the attribution
         where the license requires it (Overture and OpenStreetMap data are
         ODbL).
@@ -5779,7 +5840,8 @@ paths:
 
         `run` (RFC 3339) pins a forecast product's run, beside `hours` or
         `start` and `end`, never `at`; an analysis product does not take
-        it.
+        it. `run=latest` pins none: it is the read without `run`, on every
+        index product and beside `at`.
 
         ### Envelope
 
@@ -5977,7 +6039,7 @@ paths:
         - name: run
           in: query
           required: false
-          description: A forecast product's run (RFC 3339), beside `hours` or `start` and `end`, never `at`.
+          description: A forecast product's run (RFC 3339), beside `hours` or `start` and `end`, never `at`. `latest` pins none, the read without `run`, on every product and beside `at`.
           schema:
             type: string
         - name: limit
@@ -6613,15 +6675,29 @@ components:
       description: |
         Model cycle: the RFC 3339 initialization time of the run to read
         (forecast products only). Absent means the latest run per frame.
+        `latest` is the same as leaving `run` out: it pins no run, so it is
+        taken on every product and beside `at`.
         Without `run`, each valid time holds the newest run that reaches
         it, so a shorter newest run is followed by an older, longer one;
         `run_spans` says which run serves which times and `notes` where
         the run changes. With `run`, that run alone, with only its own
-        leads.
+        leads. A product whose catalog declares `time.run_history` holds
+        a run until the first 00:00 UTC after its start plus
+        `run_history`; a product without it is not gated. An older run,
+        or one later than now, is not read: beside a selection that can
+        answer, that product's elements are `unavailable` with reason
+        `run_not_held`; when none can, the request is a `400`
+        `run_not_held` whose `valid_values` lists the held runs, newest
+        first, and whose `suggested_call` reads the newest. With several
+        products refused, that is the newest run every one of them holds
+        on its own cycles. When no held run is known (or none is held by
+        all), `valid_values` is absent and `suggested_call` drops `run`.
       schema:
-        type: string
-        format: date-time
-      example: '2026-10-14T12:00:00Z'
+        anyOf:
+          - type: string
+            format: date-time
+          - type: string
+            enum: [latest]
     SeriesAtQuery:
       name: at
       in: query
@@ -7585,7 +7661,9 @@ components:
             `unknown_product`, `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
-            `too_many_elements`, `outside_time_range`, `outside_coverage`,
+            `too_many_elements`, `outside_time_range`, `run_not_held` (a
+            pinned `run` older than its product holds, or later than now;
+            `valid_values` lists the held runs), `outside_coverage`,
             `daylight_unavailable`, `aggregate_not_declared` (a statistic
             over a property whose declared `aggregate` does not allow it),
             `partition_required` (a sum, sort, ordered filter or `count_by`
@@ -7953,8 +8031,9 @@ components:
           type: array
           description: |
             The exact surfaces: operations (`GET /v1/weather`), Weather
-            MCP tool names (`get_map_snapshot`) or Weather MCP toolset
-            paths (`/x/observed`).
+            MCP tool names (`get_map_snapshot`), Weather MCP prompt names
+            (`travel_weather_outlook`) or Weather MCP toolset paths
+            (`/x/observed`).
           items:
             type: string
           example: [get_map_snapshot, get_sounding_chart]
@@ -11093,6 +11172,18 @@ components:
               horizon:
                 type: string
                 example: PT48H
+        run_history:
+          type: string
+          description: |
+            How long a forecast grid that takes `run` holds a run's files, an
+            ISO 8601 duration: the earliest day the storage lifecycle expires
+            the product's files, or makes them unreadable. A run is held
+            until the first 00:00 UTC after its start plus `run_history`.
+            `GET /v1/series` refuses an older run, or one later than now,
+            with `run_not_held`. Absent on a product that does not take
+            `run`, on one whose run is not a model cycle, and on one whose
+            files no lifecycle rule expires.
+          example: P2D
         day:
           type: [string, "null"]
           description: |
@@ -11156,6 +11247,16 @@ components:
             multiple of deg and its cell is half-open, [centre - deg/2,
             centre + deg/2): a feature on an edge is in the cell east
             (north) of it.
+        place_outline:
+          type: boolean
+          description: |
+            Present (true) only when declared, on polygon feature products
+            that take a point and an area: a feature can cover part of a
+            city and not its point. The MCP tool `get_data`, given a city or
+            county by name, then reads the place's outline beside its point
+            and answers the two apart. A REST read is the space it names:
+            for a whole place, send `area` with its boundary
+            (`census_places` or `us_counties`, by `feature_id`).
         swath:
           type: object
           description: |
@@ -11858,6 +11959,31 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/CatalogVariable'
+            overrides:
+              type: object
+              description: |
+                On a product whose variables come in groups (Surface,
+                Pressure levels, Percentiles): the facts that differ for one
+                group's variables, keyed by group id, each read over the
+                product's own. `stability`, `cost_class`, `quality` and
+                `interpretation` replace the product's whole; `time` and
+                `query` replace it key by key, and `time_absent` and
+                `query_absent` list the product's `time` and `query` keys
+                that do not hold for the group. A variable names its group.
+              additionalProperties:
+                type: object
+                additionalProperties: true
+            view:
+              type: string
+              enum: [concise]
+              description: Present on `view=concise`.
+            variable_index:
+              type: array
+              description: |
+                On `view=concise`: one row per variable, a leveled quantity
+                one row with its levels in order.
+              items:
+                $ref: '#/components/schemas/CatalogVariableIndexRow'
             examples:
               type: array
               description: |
@@ -11880,6 +12006,61 @@ components:
                     type: object
                     additionalProperties: true
 
+    CatalogGroup:
+      type: object
+      description: |
+        A group of a product's variables (Surface, Pressure levels,
+        Percentiles): variables of one group share their facts
+        (`overrides`), run and freshness.
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          example: surface
+        label:
+          type: string
+          example: Surface
+    CatalogVariableIndexRow:
+      type: object
+      description: One row of a product's `variable_index` (`view=concise`).
+      required: [quantity, standard_names, label, units, kind]
+      properties:
+        quantity:
+          type: string
+          description: The standard name, less its level for a leveled quantity.
+          example: temperature
+        standard_names:
+          type: array
+          items:
+            type: string
+          example: [temperature_925hpa, temperature_850hpa]
+        label:
+          type: [string, "null"]
+        units:
+          type: [string, "null"]
+        kind:
+          type: string
+        group:
+          $ref: '#/components/schemas/CatalogGroup'
+        level_units:
+          type: array
+          description: |
+            On a row whose levels' units differ: each level's units, in
+            level order (`units` is then null).
+          items:
+            type: [string, "null"]
+        levels:
+          type: array
+          items:
+            type: object
+            required: [type, value, units]
+            properties:
+              type:
+                type: string
+              value:
+                type: number
+              units:
+                type: string
     CatalogVariable:
       type: object
       description: One variable of a catalog product.
@@ -12055,6 +12236,9 @@ components:
             window:
               type: string
               example: P31D
+        group:
+          $ref: '#/components/schemas/CatalogGroup'
+          description: The variable's group, on a product whose variables come in groups.
         states:
           $ref: '#/components/schemas/CatalogStates'
         events:
@@ -12095,9 +12279,11 @@ components:
         quantile:
           type: number
           format: double
-          exclusiveMinimum: 0
-          exclusiveMaximum: 1
-          description: On a percentile variable, its quantile (`p10` is 0.1).
+          minimum: 0
+          maximum: 1
+          description: |
+            On a percentile variable, its quantile (`p10` is 0.1). 0 is the
+            lowest ensemble member and 1 the highest.
           example: 0.1
         method_version:
           type: integer
@@ -12356,6 +12542,34 @@ components:
             (a forecast valid time says nothing about age; a period not yet
             ended).
           example: 3600
+        groups:
+          type: array
+          description: |
+            On a product whose variables come in groups, when the groups'
+            freshness differs: each group's. The product's own fields are
+            then the oldest (the stalest status, the earliest times, the
+            largest age).
+          items:
+            type: object
+            description: One group's freshness, its fields as the product's.
+            required: [group, data_age_seconds]
+            properties:
+              group:
+                $ref: '#/components/schemas/CatalogGroup'
+              freshness_status:
+                type: string
+                enum: [fresh, stale, missing]
+              latest_time:
+                type: string
+                format: date-time
+              latest_run:
+                type: string
+                format: date-time
+              vintage:
+                type: string
+                format: date
+              data_age_seconds:
+                type: [integer, "null"]
 
     Lightning:
       type: object
@@ -14801,14 +15015,16 @@ components:
           example: hrrr_alaska_surface
         reason:
           type: string
-          enum: [outside_time_range, unsupported_word, area_too_large]
+          enum: [outside_time_range, unsupported_word, run_not_held, area_too_large, variable_not_in_run]
           description: |
             With `unavailable`: `outside_time_range`, the window is one this
             product cannot answer (before its `history`, past its `horizon`,
             or wholly on the other side of now for an `@observed:` /
             `@forecast:` token); `unsupported_word`, the request pins a `run`
             and this forecast serves only its latest run (its catalog
-            `query.time_words` lists no `run`). Either while another
+            `query.time_words` lists no `run`); `run_not_held`, the pinned
+            `run` is older than this product holds (catalog
+            `time.run_history`) or later than now. Each while another
             selection in the request can answer. The element is not read;
             `time_hint` (outside_time_range) and `notes` say why. When no
             selection can, the request is a `400` with the same reason.
@@ -14822,6 +15038,12 @@ components:
             before; area statistics not yet available for the window (still
             being summarised, or written before they could be verified)
             refuse the whole request as before.
+            `variable_not_in_run` (a forecast, first page): unlike the
+            others, the element was read and the read completed, and no run
+            served holds the selected variables; `notes` names them and the
+            newest run, and a later run may hold them. It is billed as a
+            read. An `ok` element whose variable has no values for that
+            reason carries the same note and no `reason`.
         time_hint:
           $ref: '#/components/schemas/TimeHint'
         times:
@@ -14857,6 +15079,23 @@ components:
           description: With `windows`, the windows found, earliest first (empty when none).
           items:
             $ref: '#/components/schemas/SeriesWindow'
+        scanned:
+          type: object
+          description: |
+            With `windows`, the span the search examined: the valid time of
+            the first frame read and the exclusive end of the last (its
+            valid time plus the step before it). Hours outside it were not
+            examined, so they are neither inside nor outside a window. The
+            element carries windows, not frames, so this is where its time
+            coverage is stated.
+          required: [start, end]
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
         passed:
           type: integer
           description: With `windows` (or `where` over an area), the samples that passed.
@@ -14963,6 +15202,58 @@ components:
             strictest of its stores). Null when unknown.
         ranking:
           $ref: '#/components/schemas/SeriesRanking'
+        groups:
+          type: array
+          description: |
+            On a product whose selected variables come from groups read
+            separately, when the groups' runs, freshness or statuses
+            differ: each group's variables, run, `run_spans`, freshness and
+            status. The element's own `run` is then the newest, its
+            `run_spans` every group's, and its `data_age_seconds` and
+            `freshness_status` the oldest.
+          items:
+            type: object
+            required: [group, variables, data_age_seconds, freshness_status]
+            properties:
+              group:
+                $ref: '#/components/schemas/CatalogGroup'
+              variables:
+                type: array
+                items:
+                  type: string
+              run:
+                type: string
+                format: date-time
+              run_spans:
+                type: array
+                items:
+                  type: object
+                  required: [run, start, end]
+                  properties:
+                    run:
+                      type: string
+                      format: date-time
+                    start:
+                      type: string
+                      format: date-time
+                    end:
+                      type: string
+                      format: date-time
+              data_age_seconds:
+                type: [integer, "null"]
+              freshness_status:
+                type: [string, "null"]
+                enum: [fresh, stale, missing, null]
+              status:
+                type: string
+                description: |
+                  The group's status, as an element's: a group read beside
+                  one refused or left unread carries its own, with `reason`
+                  and `time_hint` saying why its variables are null.
+              reason:
+                type: string
+              time_hint:
+                $ref: '#/components/schemas/TimeHint'
         meta:
           type: object
           required: [timezone]
@@ -15914,6 +16205,11 @@ components:
         end:
           type: string
           format: date-time
+          description: The valid time of the last passing frame.
+        end_exclusive:
+          type: string
+          format: date-time
+          description: The window's close, `start` plus `hours`, where the frame after its last passing one begins (the series' last frame, the step before it on). The window covers `[start, end_exclusive)`.
         start_local:
           type: string
           format: date-time
@@ -15985,6 +16281,7 @@ components:
         at:
           type: string
         run:
+          description: RFC 3339. The server also reads `latest`, which pins no run (the read without `run`, on every product and beside `at`), as on the GET route.
           type: string
           format: date-time
         step:
