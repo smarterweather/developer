@@ -2234,6 +2234,240 @@ paths:
         '504':
           $ref: '#/components/responses/Problem504'
 
+  /v1/soundings/model:
+    get:
+      operationId: getModelSounding
+      x-stability: experimental
+      summary: Get a forecast model's sounding at a point.
+      description: |
+        Returns one forecast model's vertical sounding at a point, for a
+        valid time and optionally a named run, as a GeoJSON `Feature` at
+        the centre of the model grid cell holding the point. The column is
+        the model's own: its lowest native (hybrid) levels, then its
+        isobaric levels above them. Indices are computed from that column
+        by SPC's SHARPlib 1.4.3, the engine the radiosonde soundings use, so
+        a model sounding and a radiosonde read the same rows.
+
+        **Experimental** (`x-stability: experimental`): excluded from the
+        90-day breaking-change commitment. A model is served once its
+        sounding is published, a door of its own that adds no catalog
+        product; until then naming it answers `404` `unknown_product`,
+        and a point with no model served answers `404` `outside_coverage`.
+
+        ### Words
+
+        - One location: `lat` and `lon`, `zip`, or `location`.
+        - `product`: the model's catalog product (`GET /v1/catalog`), e.g.
+          `hrrr`. Left out, the model of the point's domain that serves
+          soundings, else (or where its grid misses the point) a global
+          model. A product with no model sounding
+          answers `404` `unknown_product`, with `valid_values` naming the
+          products that have one.
+        - `at`: the valid instant (RFC 3339, or a date for its UTC
+          midnight); default now. It is floored to the model's frame step,
+          so the sounding is the frame in effect at `at`.
+        - `run`: the model run (its RFC 3339 initialization time). With
+          `at` it reads one frame, that run's frame in effect at `at`.
+          Left out, or `latest`, the newest run holding `at`, a complete
+          one first.
+
+        There is no `units` word, as on `/v1/soundings/nearest`: each key
+        ends in its unit.
+
+        ### Response
+
+        `properties` carries the radiosonde feature's keys
+        (`/v1/soundings/nearest`), with the same names and units, so one
+        chart draws both:
+
+        - `valid_time`; `elevation_m`, the model's ground height above
+          mean sea level at the cell.
+        - `profile`: aligned arrays, surface first by decreasing pressure:
+          `pressure_hpa`, `height_m` (above mean sea level),
+          `temperature_c`, `dewpoint_c`, `wind_dir` (degrees, from),
+          `wind_speed_kt`, and `wet_bulb_c`. The surface level is the 2 m
+          temperature and humidity and the 10 m wind at the model's
+          surface pressure and height. `level_count`.
+        - `wind_profile`: `height_m`, `wind_dir`, `wind_speed_kt` at the
+          same levels (every model level has a wind); `wind_level_count`.
+        - `derived`: the radiosonde keys (`sbcape`, `sbcin`, `mucape`,
+          `mucin`, `mlcape`, `mlcin` in J/kg; `lifted_index`, `k_index`,
+          `total_totals`; `pwat_mm`; `lcl_*`, `lfc_*`, `el_*` of the
+          surface parcel in hPa and m above mean sea level;
+          `freezing_level_m` above mean sea level; `bulk_shear_0_6km_kt`),
+          then every other engine key under its own name in SI (Pa, m with
+          `_msl` above mean sea level or `_agl` above ground, K, J/kg, m/s,
+          m2/s2): helicity, the effective inflow layer, effective bulk wind
+          difference, STP, SCP, DCAPE, the Bunkers right and left movers
+          and the 0-6 km mean wind (`bunkers_right_u`, `bunkers_right_v`,
+          `bunkers_left_u`, `bunkers_left_v`, `mean_wind_0_6km_u`,
+          `mean_wind_0_6km_v`, m/s, earth-relative), the warm nose
+          (`warm_nose_*`), the melting and refreezing energies on the
+          dry-bulb and wet-bulb profiles, the dendritic growth zone
+          (`dgz_*`) and more: the same keys as the radiosonde's `derived`.
+          Null where the column does not hold the quantity.
+        - `parcel`: the mixed-layer parcel's path, `type` and
+          `virtual_temperature_c` at each profile level (null below its
+          origin).
+        - `native`: the model's own values at the cell, as `values` and
+          `units` maps keyed by catalog standard name, the shape of a
+          `/v1/series` element: its precipitation type today, the four
+          categorical flags `categorical_rain`, `categorical_snow`,
+          `categorical_ice_pellets` and `categorical_freezing_rain` (1 yes,
+          0 no). The model's own indices (its CAPE, helicity and storm
+          motion) are not part of its sounding; the indices in `derived`
+          are computed from the column.
+        - `source`: `product`, `run`, `forecast_hour`, `complete` (the
+          run's status), `cell` (`lat`, `lon`), `levels` (the column's
+          level types in order, each `surface`, `hybrid` or `isobaric`
+          with its `count`) and `engine` (`name`, `version`, `lifter`,
+          and `storm_motion`, the method behind the `bunkers_*` keys:
+          `bunkers_2000`). It repeats no fact above: the valid time is
+          `valid_time`, the surface height `elevation_m`, the surface
+          pressure `profile.pressure_hpa[0]`.
+
+        The `properties` bag is forward-compatible: treat unknown keys as
+        opaque.
+
+        ### Errors
+
+        - `400`: a missing or malformed location, `at` or `run`.
+        - `404` `outside-coverage`: a point outside the 50 US states and DC
+          (with `next_steps`); a ZIP or name that does not resolve.
+        - `404`: no sounding for the request, by `reason`:
+          `unknown_product` (the product has no model sounding),
+          `outside_coverage` (the point is off the model's grid, or no
+          model served covers it), `outside_time_range` (no run holds
+          `at`), `run_not_held` (the named run is not held or does not
+          reach `at`; `suggested_call` is the same call without `run`),
+          `run_incomplete` (the run, named or the newest holding `at`,
+          stored only part of its column at `at`), `no_data` (the grid
+          cell holds no value).
+        - `503` with `Retry-After`: the sounding service is busy, or
+          location lookup is unavailable. Retry after the header.
+        - `502` and `504`: the upstream read failed or timed out.
+      tags: [Products]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LatQuery'
+        - $ref: '#/components/parameters/LonQuery'
+        - $ref: '#/components/parameters/ZipQuery'
+        - $ref: '#/components/parameters/LocationQuery'
+        - name: product
+          in: query
+          required: false
+          description: |
+            The model's catalog product, e.g. `hrrr`. Left out, the model
+            of the point's domain that serves soundings.
+          schema:
+            type: string
+            pattern: '^[a-z0-9_]+$'
+            minLength: 1
+            maxLength: 128
+          example: hrrr
+        - name: at
+          in: query
+          required: false
+          description: The valid instant (RFC 3339, or a date for its UTC midnight), floored to the model's frame step; default now.
+          schema:
+            type: string
+          example: '2026-12-17T21:00:00Z'
+        - name: run
+          in: query
+          required: false
+          description: The model run's RFC 3339 initialization time; with `at`, that run's frame in effect at `at`. Left out, or `latest`, the newest run holding `at`.
+          schema:
+            anyOf:
+              - type: string
+                format: date-time
+              - type: string
+                enum: [latest]
+          example: '2026-12-17T12:00:00Z'
+      responses:
+        '200':
+          description: GeoJSON Feature of the model sounding.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            RateLimit-Daily-Limit:
+              $ref: '#/components/headers/RateLimitDailyLimit'
+            RateLimit-Daily-Remaining:
+              $ref: '#/components/headers/RateLimitDailyRemaining'
+            RateLimit-Daily-Reset:
+              $ref: '#/components/headers/RateLimitDailyReset'
+          content:
+            application/geo+json:
+              schema:
+                type: object
+              example:
+                type: Feature
+                geometry: {type: Point, coordinates: [-87.634, 41.876]}
+                properties:
+                  valid_time: '2026-12-17T21:00:00Z'
+                  elevation_m: 182
+                  source:
+                    product: hrrr
+                    run: '2026-12-17T12:00:00Z'
+                    forecast_hour: 9
+                    complete: true
+                    cell: {lat: 41.876, lon: -87.634}
+                    levels:
+                      - {type: surface, count: 1}
+                      - {type: hybrid, count: 20}
+                      - {type: isobaric, count: 15}
+                    engine: {name: sharplib, version: 1.4.3, lifter: pseudoadiabatic, storm_motion: bunkers_2000}
+                  profile:
+                    pressure_hpa: [990.1, 850, 500]
+                    height_m: [182, 1478, 5600]
+                    temperature_c: [20, 9.4, -20]
+                    dewpoint_c: [10, 2.1, null]
+                    wind_dir: [180, 225, 270]
+                    wind_speed_kt: [9.7, 30.1, 58.3]
+                    wet_bulb_c: [13.9, 5.6, -20.4]
+                  level_count: 3
+                  wind_profile:
+                    height_m: [182, 1478, 5600]
+                    wind_dir: [180, 225, 270]
+                    wind_speed_kt: [9.7, 30.1, 58.3]
+                  wind_level_count: 3
+                  derived:
+                    sbcape: 1234.57
+                    sbcin: -12.4
+                    lcl_pressure_hpa: 900.12
+                    lcl_height_m: 1013
+                    freezing_level_m: 3410
+                    bulk_shear_0_6km_kt: 40
+                    srh_0_1km: 150.13
+                    bunkers_right_u: 5.12
+                    bunkers_right_v: -2.35
+                    mean_wind_0_6km_u: 12.4
+                    mean_wind_0_6km_v: 6.08
+                    warm_nose_tmax_k: null
+                    dgz_depth_m: 1520
+                  parcel:
+                    type: mixed_layer
+                    virtual_temperature_c: [null, 11.2, -19.1]
+                  native:
+                    values: {categorical_rain: 1, categorical_snow: 0, categorical_ice_pellets: 0, categorical_freezing_rain: 0}
+                    units: {categorical_rain: categorical, categorical_snow: categorical, categorical_ice_pellets: categorical, categorical_freezing_rain: categorical}
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '502':
+          $ref: '#/components/responses/Problem502'
+        '503':
+          $ref: '#/components/responses/Problem503'
+        '504':
+          $ref: '#/components/responses/Problem504'
+
   /v1/storm-reports:
     get:
       operationId: getStormReports
@@ -7657,13 +7891,19 @@ components:
           type: string
           description: |
             On a data-level `400` or `404` (`GET /v1/series`,
-            `GET /v1/features/{product_id}`), the corrective error:
+            `GET /v1/features/{product_id}`, `GET /v1/soundings/model`),
+            the corrective error:
             `unknown_product`, `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
             `too_many_elements`, `outside_time_range`, `run_not_held` (a
             pinned `run` older than its product holds, or later than now;
-            `valid_values` lists the held runs), `outside_coverage`,
+            `valid_values` lists the held runs; on
+            `GET /v1/soundings/model`, a `404` that also covers a held run
+            that does not reach `at`, with a `suggested_call` that drops
+            `run`), `run_incomplete` and `no_data` (`GET /v1/soundings/model`
+            only, `404`: the run stored only part of its column at `at`;
+            the grid cell holds no value), `outside_coverage`,
             `daylight_unavailable`, `aggregate_not_declared` (a statistic
             over a property whose declared `aggregate` does not allow it),
             `partition_required` (a sum, sort, ordered filter or `count_by`
