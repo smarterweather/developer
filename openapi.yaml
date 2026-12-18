@@ -5128,8 +5128,10 @@ paths:
         kg/m2/s, percent, ...). `metric` and `imperial` convert to the
         catalog `display_units`, labelled `C`, `F`, `delta_C`, `delta_F`,
         `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
-        `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s); a unit
-        with no display unit keeps its catalog spelling. The chosen system
+        `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s), or the
+        upper-air chart units `dam` (geopotential height), `kt` (wind) and
+        `1e-5/s` (vorticity), one unit in both systems; a unit with no
+        display unit keeps its catalog spelling. The chosen system
         is echoed at the top level and each element's `units` names every
         variable's unit; a percentage is always labelled `percent`. Values
         without a display unit are served raw, as stored, with no decode: `astro`
@@ -6846,7 +6848,8 @@ components:
         serves stored values labelled with the catalog `units` spelling;
         `metric` and `imperial` convert to each variable's catalog display
         unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
-        `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`).
+        `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
+        in both systems `dam`, `kt`, `1e-5/s`).
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -12607,6 +12610,17 @@ components:
             `qpf`. The longer total is the amount wherever it exists; the
             shorter gives the timing inside it.
           example: qpf
+        masked:
+          type: string
+          enum: [below_ground]
+          description: |
+            Why some cells of this variable are no data by design.
+            `below_ground`: the variable is on a pressure level, and where
+            the model's surface pressure is under that level (high terrain)
+            the cell holds no data instead of the model's extrapolated
+            value, so a point there reads null and area statistics leave
+            it out. Absent when nothing is masked.
+          example: below_ground
         reducers:
           type: array
           items:
