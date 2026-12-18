@@ -4956,7 +4956,10 @@ paths:
           pair of the product: selecting one side reads its partner too,
           and a daily extreme without one is a `400`. `sum` and `mean` over a total since
           the model run started are a `400` naming the product's period
-          totals and the domain's accumulation products.
+          totals and the domain's accumulation products. `change` (a total
+          since the model run started only) is its growth over the window:
+          one run's frame at the window's end less its frame at the start
+          (`stats.change` names the run and both frames).
           `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
           `fraction_above:<v>` or `fraction_below:<v>` (a bbox or area
           only; a `400` `invalid_operator` otherwise) reduces each cell
@@ -6956,7 +6959,7 @@ components:
       description: |
         Reducers, repeated or comma-joined (a `degree_days` token keeps its
         comma arguments): `sum`, `max`, `min`, `mean`, `count`,
-        `count_above:<v>`, `count_below:<v>`, `percentile:<p>`,
+        `count_above:<v>`, `count_below:<v>`, `percentile:<p>`, `change`,
         `degree_days:<base>[,<upper>][,simple|modified]`, and
         `cumulative:` before `sum` or `degree_days`; over a bbox or area,
         `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
@@ -6989,6 +6992,35 @@ components:
         `max`, `min`, `mean`, counts and an `at` read are not refused. A
         probability's reduced value says what its percent is a percent of in
         `reference_classes`.
+
+        `change` is a total since the model run started's growth over the
+        window: the end frame less the start frame of one run, floored at
+        0, in the unit a `sum` of the variable has. A variable takes it only
+        from its own catalog `reducers` (never its product's
+        `query.reducers`); any other is the `400` `unsupported_word` above.
+        It answers alone, at a point, over a bounded window: `start` and
+        `end` (dates read as the location's local days) or `hours`, with
+        `run` or without. Beside another stats token, or with `step`,
+        `windows`, `where`, `sort`, `at`, a bbox, an area or a path, and
+        with no window, it is a `400` `operator_conflict` whose
+        `suggested_call` drops the word (for a bbox or an inline area it
+        reads the box's centre, for a path its first point). The run and
+        both frames are the ones the map draws the window's total from,
+        picked from the map's frame list: the newest run that serves both
+        ends (a frame within half a step of each, no failed lead nearer),
+        or the pinned `run`; a run serves a start at its own reference time
+        with its origin, where a total since the run started is 0. A product
+        that keeps only its latest run answers from that run. A picked frame
+        with no value is never answered from another run: the variable is
+        `null` with a note, and the element is `unavailable` (reason
+        `variable_not_in_run`) when it has no other; a picked frame the
+        source failed to read is a `503`. When no run serves the window,
+        every element missing it is `unavailable` (reason
+        `outside_time_range`, the runs considered newest first with their
+        first and last frames in `notes`), and a request no element
+        answers is that `400`, the runs in `valid_values` (a pinned run:
+        that run, and a `suggested_call` without it). Both ends served by
+        one frame is `invalid_operator`: widen the window.
       style: form
       explode: true
       schema:
@@ -11464,7 +11496,9 @@ components:
             type: string
           description: |
             `sum`, `max`, `min`, `mean`, `count_above`, `count_below`,
-            `percentile`, `degree_days`, `cumulative`, `count`, `count_by`.
+            `percentile`, `change`, `degree_days`, `cumulative`, `count`,
+            `count_by`. `change` names a variable that lists it in its own
+            `reducers`; a variable without a list never takes it.
           example: [sum, max, min, mean]
         filters:
           type: array
@@ -12581,7 +12615,9 @@ components:
             The reducers this variable takes, present only
             where its kind restricts its product's `query.reducers`: a
             probability, percentile or spread takes no `sum`, `cumulative`
-            or `degree_days`. A variable without it takes its product's.
+            or `degree_days`. A variable without it takes its product's,
+            except `change`, which a variable takes only from its own list
+            (a total since the model run started).
           example: [max, min, mean, count_above, count_below, percentile]
         min:
           type: [number, "null"]
@@ -16394,6 +16430,51 @@ components:
             block-resolution value.
           additionalProperties:
             $ref: '#/components/schemas/SeriesStatsBounds'
+        change:
+          type: object
+          description: |
+            `stats=change` only, keyed as `values`: the run both frames come
+            from and the two frames. `times` is the first answered
+            variable's start frame.
+          additionalProperties:
+            $ref: '#/components/schemas/SeriesChange'
+    SeriesChange:
+      x-stability: experimental
+      type: object
+      description: One `stats=change` value's run and frames.
+      required: [run, start, end]
+      properties:
+        run:
+          type: string
+          format: date-time
+          description: The run both frames come from.
+        start:
+          type: string
+          format: date-time
+          description: The run's frame the window's start is read at.
+        end:
+          type: string
+          format: date-time
+          description: The run's frame the window's end is read at.
+        start_local:
+          type: string
+          format: date-time
+          description: '`start` in the element''s timezone; absent without one.'
+        end_local:
+          type: string
+          format: date-time
+          description: '`end` in the element''s timezone; absent without one.'
+        newest_run:
+          type: string
+          format: date-time
+          description: |
+            The newest run considered, present only when it is not `run`
+            (a newer run does not serve the window).
+        origin:
+          type: boolean
+          description: |
+            Present (true) when `start` is the run's own start and the run
+            has no frame there: a total since the run started is 0 at it.
     SeriesBasis:
       x-stability: experimental
       type: object
@@ -17347,6 +17428,13 @@ components:
         Rate limit exceeded. Carries a `next_steps` extension
         (`recommended: upgrade`, plus `pricing` and `usage`) telling the
         caller how to lift the limit.
+
+        A plan with a monthly credit pool (Free) is also refused here once
+        the account has used this month's credits, counted across all its
+        keys, test keys included. Calls that cost no credits (the
+        catalog) stay open. That refusal's `detail` names the monthly
+        pool, `Retry-After` is the seconds until the pool resets on the
+        1st at 00:00 UTC, and no `RateLimit-*` headers are sent.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
