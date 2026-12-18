@@ -218,7 +218,7 @@ human does open it.
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit. `RateLimit-*` headers say which; `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. An MCP keyless wallet limit carries no `next_steps`. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
 | <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on `POST /v1/pois/exposure`). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
@@ -279,6 +279,14 @@ exceptions:
 - A trial key's `403` `trial-route-not-allowed` on a route the API
   serves gets its per-minute token back. That refund is itself
   rate-limited per route.
+
+The Free plan also has monthly credits per account, shared by all of
+the account's keys (test keys too) across REST and MCP. Once the account
+has used them, a request that costs credits returns `429`
+`rate-limit-exceeded` until the 1st at 00:00 UTC. That `429` carries
+`Retry-After` and no `RateLimit-*` headers; an MCP result's `reason` is
+`monthly_exceeded`. Requests that cost 0 credits, such as `/v1/catalog`,
+stay open.
 
 Daily caps reset at 00:00 UTC. The `RateLimit-*`
 headers on each response show what is left. On a `429`, wait for
