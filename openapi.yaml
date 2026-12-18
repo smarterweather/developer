@@ -3669,9 +3669,9 @@ paths:
       operationId: getGeocodeSearch
       summary: Forward-geocode a place name or US ZIP.
       description: |
-        Returns location candidates matching either a 5-digit US `zipcode`
+        Returns location candidates matching either a 5-digit US `zip`
         or a `city` (with optional `state` disambiguator). Exactly one
-        of `city` or `zipcode` must be supplied.
+        of `city` or `zip` must be supplied; sending both is a 400.
 
         A `city` search returns at most 10 place rows plus up to 64
         `county` rows (a county-equivalent whose legal name is `city`,
@@ -3710,7 +3710,7 @@ paths:
           in: query
           required: false
           description: |
-            City name to resolve. Mutually exclusive with `zipcode`.
+            City name to resolve. Mutually exclusive with `zip`.
             Permits the same character set as `autosuggest.input`.
           schema:
             type: string
@@ -3722,12 +3722,12 @@ paths:
           required: false
           description: |
             Optional 2-letter US state code or full state name to
-            disambiguate the city query. Ignored when `zipcode` is set.
+            disambiguate the city query. Ignored when `zip` is set.
           schema:
             type: string
             maxLength: 64
           example: "IL"
-        - name: zipcode
+        - name: zip
           in: query
           required: false
           description: |
@@ -8031,8 +8031,9 @@ components:
           type: array
           description: |
             The exact surfaces: operations (`GET /v1/weather`), Weather
-            MCP tool names (`get_map_snapshot`) or Weather MCP toolset
-            paths (`/x/observed`).
+            MCP tool names (`get_map_snapshot`), Weather MCP prompt names
+            (`travel_weather_outlook`) or Weather MCP toolset paths
+            (`/x/observed`).
           items:
             type: string
           example: [get_map_snapshot, get_sounding_chart]
