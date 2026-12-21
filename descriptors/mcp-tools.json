@@ -1041,6 +1041,22 @@
                         "additionalProperties": {}
                       }
                     },
+                    "source_basis": {
+                      "description": "How product was picked for the select: named_source, pinned_run, observed, the bare name's rung (product_of_record, ...), or a family concept's.",
+                      "type": "string",
+                      "enum": [
+                        "observed",
+                        "product_of_record",
+                        "only_served_source",
+                        "precedence_reaching_lead",
+                        "statistic_of_quantity",
+                        "official_outlook_for_period",
+                        "climatology",
+                        "named_source",
+                        "pinned_run",
+                        "finest_step_reaching_time"
+                      ]
+                    },
                     "data_age_seconds": {
                       "anyOf": [
                         {
@@ -3461,6 +3477,22 @@
                     ],
                     "additionalProperties": {}
                   }
+                },
+                "source_basis": {
+                  "description": "How the layer was picked: finest_step_reaching_time for a standard name.",
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "product_of_record",
+                    "only_served_source",
+                    "precedence_reaching_lead",
+                    "statistic_of_quantity",
+                    "official_outlook_for_period",
+                    "climatology",
+                    "named_source",
+                    "pinned_run",
+                    "finest_step_reaching_time"
+                  ]
                 }
               },
               "required": [
@@ -3605,8 +3637,12 @@
             "description": "Source family, describe_data's `family` (1-40 chars).",
             "type": "string"
           },
+          "at": {
+            "description": "With query: the time asked (RFC 3339 or date); drops forecasts ending before it, adds sources reaching it.",
+            "type": "string"
+          },
           "limit": {
-            "description": "Rows (1-10); default 5 with query, all without.",
+            "description": "Rows (1-10); default 5 with query (10 with at), all without.",
             "type": "integer"
           }
         },
@@ -3867,6 +3903,22 @@
                     "fresh",
                     "stale",
                     "missing"
+                  ]
+                },
+                "source_basis": {
+                  "description": "With at: how this source was picked (a ladder or named hit).",
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "product_of_record",
+                    "only_served_source",
+                    "precedence_reaching_lead",
+                    "statistic_of_quantity",
+                    "official_outlook_for_period",
+                    "climatology",
+                    "named_source",
+                    "pinned_run",
+                    "finest_step_reaching_time"
                   ]
                 }
               },
