@@ -2828,7 +2828,7 @@
     {
       "name": "render",
       "title": "Visuals",
-      "description": "Render a weather map or chart image for visual analysis: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts and storm features overlaid) at `location` or `bbox`, and `kind: sounding` draws the nearest radiosonde as a skew-T and hodograph chart. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation in the place's domain); `at` picks the closest frame, `start` and `end` draw a total over a window, `filter` narrows feature overlays, `area` draws an outline, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
+      "description": "Render a weather map or chart: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts, storm features) at `location` or `bbox`; `kind: sounding` draws a skew-T and hodograph of the nearest radiosonde or a `select` model. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation); `start` and `end` draw a window's total, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2838,10 +2838,10 @@
               "map",
               "sounding"
             ],
-            "description": "map: weather layers over a basemap; sounding: the nearest radiosonde's skew-T and hodograph."
+            "description": "map: weather layers over a basemap; sounding: a skew-T and hodograph."
           },
           "select": {
-            "description": "Map layers, bottom to top (at most 6). A later raster layer covers earlier ones where it draws: for rain and snow totals, precipitation first, then snowfall. A layer is a product id with a map, a standard_name (the finest-step layer reaching at), a catalog pick <family>:<pick>[:<pick>] over a layer's axes (satellite:13, satellite:water_vapor, satellite:2:goes_west, composite:reflectivity), a feature product (alerts, storm cells, reports) over the rasters, or one radar site as nexrad_l3:{SITE}:{KEY}, KEY N0B reflectivity, N0S storm-relative velocity (rotation), N0G base velocity, N0C correlation coefficient, N0X differential reflectivity. Default precipitation_hybrid.",
+            "description": "Map layers, bottom to top (at most 6). A later raster layer covers earlier ones where it draws: for rain and snow totals, precipitation first, then snowfall. A layer is a product id with a map, a standard_name (the finest-step layer reaching at), a catalog pick <family>:<pick>[:<pick>] over a layer's axes (satellite:13, satellite:water_vapor, satellite:2:goes_west, composite:reflectivity), a feature product (alerts, storm cells, reports) over the rasters, or one radar site as nexrad_l3:{SITE}:{KEY}, KEY N0B reflectivity, N0S storm-relative velocity (rotation), N0G base velocity, N0C correlation coefficient, N0X differential reflectivity. Default precipitation_hybrid. Sounding: a model's product id, as get_data model_sounding's product filter (default: nearest radiosonde).",
             "type": "array",
             "items": {
               "type": "string"
@@ -2859,7 +2859,7 @@
             "type": "string"
           },
           "bbox": {
-            "description": "Map extent [west, south, east, north] in degrees, instead of location and zoom.",
+            "description": "Map extent [west, south, east, north] in degrees.",
             "type": "array",
             "items": {
               "type": "number"
@@ -2927,7 +2927,7 @@
             "additionalProperties": false
           },
           "at": {
-            "description": "Map: RFC 3339 instant with an offset; each layer draws its closest frame, a forecast layer a future one (default: latest).",
+            "description": "Map: RFC 3339 instant with an offset; each layer draws its closest frame, a forecast layer a future one (default: latest). Sounding: valid time, with seconds.",
             "type": "string",
             "format": "date-time"
           },
@@ -2940,7 +2940,7 @@
             "type": "string"
           },
           "run": {
-            "description": "Map: the totals' run, with start and end.",
+            "description": "Map: the totals' run, with start and end. Sounding: the select model's run (default latest).",
             "type": "string",
             "format": "date-time"
           },
@@ -2956,11 +2956,11 @@
             "type": "number"
           },
           "width": {
-            "description": "Map image width in pixels, 300-2000 (default 720).",
+            "description": "Map width in pixels, 300-2000 (default 720).",
             "type": "integer"
           },
           "height": {
-            "description": "Map image height in pixels, 200-2000 (default 440).",
+            "description": "Map height in pixels, 200-2000 (default 440).",
             "type": "integer"
           },
           "units": {
