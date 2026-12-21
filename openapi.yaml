@@ -462,6 +462,8 @@ paths:
         narrative text, forecaster guidance) are available via the
         `include` parameter.
 
+        Each call costs 2 credits, whatever `include` asks for.
+
         ### Location selector
 
         Exactly **one** of the following must be provided:
@@ -671,6 +673,11 @@ paths:
         `results[]`. Section-level partial failures inside a successfully
         resolved location surface as `weather.meta.warnings[]`, exactly
         as for `GET /v1/weather`.
+
+        ### Cost
+
+        Each location answered costs 2 credits, as one `GET /v1/weather`
+        call does; a location that fails costs nothing.
 
         ### Shared parameters
 
@@ -949,9 +956,9 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Cost class
-        `compute`, weight 2 per call: the departures, samples and path
-        length never change it.
+        Standard sw-api Bearer auth and rate limits apply. Each call costs
+        2 credits; the departures, samples and path length never change
+        it.
 
         **Experimental** (`x-stability: experimental`): excluded from the
         90-day breaking-change commitment. Not yet enabled for every API
@@ -4423,7 +4430,7 @@ paths:
         An empty scan inside coverage may return `windows: []` with
         `message` when no forecast series is available.
 
-        `activity` does not change the metered weight of the call.
+        Each call costs 2 credits, with or without `activity`.
       tags: [Weather]
       security:
         - bearerAuth: []
@@ -5233,12 +5240,15 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element when the request
-        has an operator word (`stats`, `where`, `windows`, `sort`, or an
-        area, inline or by reference; each region element of a sorted read
-        counts); variables, hours, `step`, `view` and `limit` never change
-        it. A `503` is not billed.
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by its product's `cost_class` on
+        `GET /v1/catalog` (`data` 1, `compute` 2 and `signal` 4). With an
+        operator word (`stats`, `where`, `windows`, `sort`, or an area,
+        inline or by reference; each region element of a sorted read
+        counts), an element costs at least 2, never the two added. With
+        `windows.activity`, an element costs at least 2. Variables, hours,
+        `step`, `view` and `limit` never change the cost. A `503` costs
+        nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5362,11 +5372,15 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element with an operator
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by its product's `cost_class` (`data` 1,
+        `compute` 2 and `signal` 4); an element refused for the request
+        (outside its time range, for example) costs nothing. With an operator
         word (`stats`, `where`, `windows`, `sort`, an area or a `path`),
-        whatever each element's status; variables, hours, `step`, `view`
-        and `limit` never change it. A `503` is not billed.
+        an element costs at least 2, never the two added. With
+        `windows.activity`, an element costs at least 2. Variables, hours,
+        `step`, `view` and `limit` never change the cost. A `503` costs
+        nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5767,9 +5781,11 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element with `stats`,
-        `sort`, `where` or an area.
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by the product's `cost_class` (`data` 1,
+        `compute` 2 and `signal` 4), or by the `where` grid's when that
+        costs more. With `stats`, `sort`, `where` or an area, an element
+        costs at least 2, never the two added.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5964,8 +5980,11 @@ paths:
 
         ### Auth and cost
 
-        As the GET route: weight 1 (`data`) per element, 2 (`compute`) per
-        element with `stats`, `sort`, `where` or an area.
+        As the GET route: each result element costs credits by the
+        product's `cost_class` (`data` 1, `compute` 2 and `signal` 4), or
+        by the `where` grid's when that costs more. With `stats`, `sort`,
+        `where` or an area, an element costs at least 2, never the two
+        added.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -6215,8 +6234,9 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`).
+        Standard sw-api Bearer auth and rate limits apply. Each call costs
+        credits by the product's `cost_class` (`data` 1, `compute` 2 and
+        `signal` 4); a read that answers no values costs nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -11260,6 +11280,8 @@ components:
           description: |
             Cost class of the product's data calls: `free`, `data`,
             `compute`, `signal`, `render`, `decision` or `generative`.
+            Each result element that reads the product costs its class's
+            credits (developers.smarterweather.com/pricing).
           example: data
         entitlement:
           type: [string, "null"]
