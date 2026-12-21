@@ -7012,9 +7012,13 @@ components:
         reducers), else the same call over the longest `hours` inside the
         reach that still holds 5 minutes later (with no reach or no run
         served, without the sum).
-        `max`, `min`, `mean`, counts and an `at` read are not refused. A
-        probability's reduced value says what its percent is a percent of in
-        `reference_classes`.
+        The reach does not refuse `max`, `min`, `mean`, counts or an `at`
+        read. A probability's reduced value says what its percent is a percent of in
+        `reference_classes`. A direction (catalog `circular`, a wind
+        direction) takes `mean` only, a vector mean: the direction of the
+        mean of its samples' unit vectors (an area weights them by cell
+        area), in [0, 360), null where they cancel; every other reducer is
+        the `400` `unsupported_word` above.
 
         `change` is a total since the model run started's growth over the
         window: the end frame less the start frame of one run, floored at
@@ -12643,6 +12647,23 @@ components:
             value, so a point there reads null and area statistics leave
             it out. Absent when nothing is masked.
           example: below_ground
+        circular:
+          type: object
+          additionalProperties: false
+          required: [mean]
+          properties:
+            mean:
+              type: string
+              enum: [unit_vector]
+          description: |
+            Present when the variable is a direction, a value on a circle
+            (a wind direction in degrees clockwise from north). Its `mean`
+            is a vector mean: `unit_vector`, the direction of the mean of
+            each sample's unit vector (an area weights them by cell area),
+            in [0, 360), and null where the vectors cancel. It takes `mean`
+            only (`reducers`): no reducer that orders or adds values means
+            anything on a circle. Absent on every other variable.
+          example: {mean: unit_vector}
         reducers:
           type: array
           items:
@@ -12651,7 +12672,8 @@ components:
             The reducers this variable takes, present only
             where its kind restricts its product's `query.reducers`: a
             probability, percentile or spread takes no `sum`, `cumulative`
-            or `degree_days`. A variable without it takes its product's,
+            or `degree_days`; a direction (`circular`) takes `mean` only. A
+            variable without it takes its product's,
             except `change`, which a variable takes only from its own list
             (a total since the model run started).
           example: [max, min, mean, count_above, count_below, percentile]
