@@ -2067,10 +2067,10 @@ paths:
         limits the result to every sounding from that station in the window
         (the last 24 hours unless `hours` is set).
 
-        Heavy `profile` and `wind_profile` arrays are stripped from bulk
-        responses to keep payloads small for map overlays. Use
-        `/v1/soundings/nearest` to fetch the full vertical profile for a
-        specific site.
+        Heavy `profile` and `wind_profile` arrays and the `parcels` traces
+        are stripped from these responses, a `station` read included, to
+        keep payloads small for map overlays. Use `/v1/soundings/nearest`
+        to fetch the full vertical profile and parcels for a specific site.
 
         Each feature retains `station_id`, `observed_at`, `elevation_m`,
         `level_count`, `wind_level_count`, and the `derived` indices object
@@ -2107,7 +2107,7 @@ paths:
             maximum: 24
       responses:
         '200':
-          description: GeoJSON FeatureCollection of RAOB soundings (profile stripped).
+          description: GeoJSON FeatureCollection of RAOB soundings (profile, wind_profile and parcels stripped).
           headers:
             RateLimit-Limit:
               $ref: '#/components/headers/RateLimitLimit'
@@ -2152,7 +2152,20 @@ paths:
           significant-temperature-only levels and where the reported height
           failed quality control), `temperature_c`, `dewpoint_c`,
           `wind_dir`, `wind_speed_kt`, plus `level_count`. Values that
-          failed MADIS quality control are left out.
+          failed MADIS quality control are left out. The sounding engine
+          adds, per level: `wet_bulb_c`, `virtual_temperature_c`,
+          `theta_e_k` (equivalent potential temperature, K) and
+          `relative_humidity_pct` (over liquid water, %). They are null
+          at a level the engine did not use, and `wet_bulb_c`, `theta_e_k`
+          and `relative_humidity_pct` are null above the highest reported
+          dewpoint. Soundings stored before these keys shipped lack them.
+        - `parcels` — the engine's lifted parcels, `sb` (surface-based),
+          `ml` (mixed layer), `mu` (most unstable) and `eff` (effective
+          inflow layer), each `virtual_temperature_c` at every `profile`
+          level: null below the parcel's origin, and null at every level
+          when the sounding has no such parcel, its LCL is above the
+          sounding's top, or it has no surface (below). Absent when
+          `derived` is, and on soundings stored before this shipped.
         - `wind_profile` — a height-indexed wind sounding (mandatory +
           significant-wind levels, sorted ascending by height MSL) with aligned
           arrays `height_m`, `wind_dir`, `wind_speed_kt`, plus
@@ -2175,7 +2188,8 @@ paths:
           use it. A sounding that ends below 500 hPa has null CAPE and CIN,
           never 0. When the sounding has no level within 50 m of the
           station, every value is null except `k_index`, `total_totals`,
-          `lapse_rate_700_500hpa` and the dendritic growth zone (`dgz_*`).
+          `lapse_rate_700_500hpa`, `lapse_rate_850_500hpa` and the
+          dendritic growth zone (`dgz_*`).
           Above the highest reported dewpoint the air is taken as dry.
           The engine's definitions are SPC's SHARPlib 1.4.3.
         - station metadata: `station_id`, `observed_at`, `elevation_m`.
@@ -2292,7 +2306,10 @@ paths:
         - `profile`: aligned arrays, surface first by decreasing pressure:
           `pressure_hpa`, `height_m` (above mean sea level),
           `temperature_c`, `dewpoint_c`, `wind_dir` (degrees, from),
-          `wind_speed_kt`, and `wet_bulb_c`. The surface level is the 2 m
+          `wind_speed_kt`, and the engine's `wet_bulb_c`,
+          `virtual_temperature_c`, `theta_e_k` (equivalent potential
+          temperature, K) and `relative_humidity_pct` (over liquid water,
+          %). The surface level is the 2 m
           temperature and humidity and the 10 m wind at the model's
           surface pressure and height. `level_count`.
         - `wind_profile`: `height_m`, `wind_dir`, `wind_speed_kt` at the
@@ -2313,9 +2330,12 @@ paths:
           dry-bulb and wet-bulb profiles, the dendritic growth zone
           (`dgz_*`) and more: the same keys as the radiosonde's `derived`.
           Null where the column does not hold the quantity.
-        - `parcel`: the mixed-layer parcel's path, `type` and
-          `virtual_temperature_c` at each profile level (null below its
-          origin).
+        - `parcels`: the engine's lifted parcels, `sb` (surface-based),
+          `ml` (mixed layer, lowest 100 hPa), `mu` (most unstable) and
+          `eff` (effective inflow layer), each `virtual_temperature_c` at
+          every profile level: null below the parcel's origin, and null at
+          every level when the column has no such parcel or its LCL is
+          above the column's top.
         - `native`: the model's own values at the cell, as `values` and
           `units` maps keyed by catalog standard name, the shape of a
           `/v1/series` element: its precipitation type today, the four
@@ -2434,10 +2454,13 @@ paths:
                     pressure_hpa: [990.1, 850, 500]
                     height_m: [182, 1478, 5600]
                     temperature_c: [20, 9.4, -20]
-                    dewpoint_c: [10, 2.1, null]
+                    dewpoint_c: [10, 2.1, -30]
                     wind_dir: [180, 225, 270]
                     wind_speed_kt: [9.7, 30.1, 58.3]
-                    wet_bulb_c: [13.9, 5.6, -20.4]
+                    wet_bulb_c: [14, 5.6, -21.8]
+                    virtual_temperature_c: [21.4, 10.3, -19.9]
+                    theta_e_k: [316.7, 311.6, 310.8]
+                    relative_humidity_pct: [53, 60, 41]
                   level_count: 3
                   wind_profile:
                     height_m: [182, 1478, 5600]
@@ -2458,9 +2481,15 @@ paths:
                     mean_wind_0_6km_v: 6.08
                     warm_nose_tmax_k: null
                     dgz_depth_m: 1520
-                  parcel:
-                    type: mixed_layer
-                    virtual_temperature_c: [null, 11.2, -19.1]
+                  parcels:
+                    sb:
+                      virtual_temperature_c: [21.4, 8.9, -18]
+                    ml:
+                      virtual_temperature_c: [21.9, 9.3, -19.1]
+                    mu:
+                      virtual_temperature_c: [21.4, 8.9, -18]
+                    eff:
+                      virtual_temperature_c: [null, null, null]
                   native:
                     values: {categorical_rain: 1, categorical_snow: 0, categorical_ice_pellets: 0, categorical_freezing_rain: 0}
                     units: {categorical_rain: categorical, categorical_snow: categorical, categorical_ice_pellets: categorical, categorical_freezing_rain: categorical}
