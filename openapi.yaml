@@ -17449,6 +17449,13 @@ components:
         catalog) stay open. That refusal's `detail` names the monthly
         pool, `Retry-After` is the seconds until the pool resets on the
         1st at 00:00 UTC, and no `RateLimit-*` headers are sent.
+
+        Alerts are never refused at the monthly credits or the daily cap,
+        on any plan. On Free an alert read (`/v1/alerts`,
+        `/v1/alerts/{id}`, `/v1/features/nws_alerts`) costs no credits and
+        has its own daily limit per key instead of the daily cap; past it
+        the `detail` names the alert limit, and `Retry-After` and the
+        `RateLimit-Daily-*` headers count down to 00:00 UTC.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'

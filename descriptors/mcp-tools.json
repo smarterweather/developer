@@ -992,7 +992,8 @@
                         "partial",
                         "unavailable",
                         "out_of_domain",
-                        "not_public"
+                        "not_public",
+                        "monthly_exceeded"
                       ]
                     },
                     "entitlement": {
