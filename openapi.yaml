@@ -6901,7 +6901,11 @@ components:
         `metric` and `imperial` convert to each variable's catalog display
         unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
         `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
-        in both systems `dam`, `kt`, `1e-5/s`).
+        in both systems `dam`, `kt`, `1e-5/s`). A threshold in `where` or
+        `stats` is read in the same units: each variable's `display_units`
+        for `metric` and `imperial`, its `units` for `si` (a temperature's
+        after `per_cell:sum:` as a difference, `delta_C` or `delta_F`); the
+        element's `thresholds` state each one as read.
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -7020,8 +7024,10 @@ components:
         `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
         `fraction_above:<v>` or `fraction_below:<v>` (each cell reduced
         over the bucket, then the area's weighted percentile of those
-        values, or the percent of the area above or below `v`). Thresholds
-        in the request units. A reducer a selected variable does not take (its
+        values, or the percent of the area above or below `v`). A threshold
+        is read in the variable's unit for the request's `units` (a
+        temperature's after `per_cell:sum:` as a difference); the
+        element's `thresholds` state each one as read. A reducer a selected variable does not take (its
         catalog `reducers`, else its product's `query.reducers`: a
         probability, percentile or spread takes no `sum`, `cumulative` or
         `degree_days`) is a `400` `unsupported_word` naming the variable,
@@ -7097,7 +7103,9 @@ components:
       description: |
         `<standard_name> <op> <value>` over a selected variable, op one of
         `== != > >= < <= in` (`in` takes a comma list), value in the
-        request units; repeatable, every expression must pass.
+        variable's unit for the request's `units` (the element's
+        `thresholds` state each one as read); repeatable, every expression
+        must pass.
       style: form
       explode: true
       schema:
@@ -7321,8 +7329,9 @@ components:
       description: |
         `<name> <op> <value>`, name a standard name or
         `<product>:<variable>` of one grid or snapshot product, op one of
-        `== != > >= < <= in` (`in` takes a comma list), value in `units`;
-        repeatable, every expression must pass. Keeps the features whose
+        `== != > >= < <= in` (`in` takes a comma list), value in the
+        variable's unit for `units` (the element's `thresholds` state each
+        one as read); repeatable, every expression must pass. Keeps the features whose
         representative point lies in a passing cell (see Where); needs
         `units` and `stats`.
       style: form
@@ -7339,7 +7348,7 @@ components:
       name: units
       in: query
       required: false
-      description: The units system of the `where` values, required with `where` and taken only with it (feature properties are served as stored).
+      description: "The units system of the `where` values, required with `where` and taken only with it (feature properties are served as stored): each variable's `display_units` for `metric` and `imperial`, its `units` for `si`."
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -12359,7 +12368,7 @@ components:
           example: Surface
     CatalogVariableIndexRow:
       type: object
-      description: One row of a product's `variable_index` (`view=concise`).
+      description: One row of a product's `variable_index` (`view=concise`). `display_units` is present on a grid or snapshot product's row when either system's unit differs from `units` (an index product is read in `units` alone).
       required: [quantity, standard_names, label, units, kind]
       properties:
         quantity:
@@ -12375,6 +12384,8 @@ components:
           type: [string, "null"]
         units:
           type: [string, "null"]
+        display_units:
+          $ref: '#/components/schemas/CatalogDisplayUnits'
         kind:
           type: string
         group:
@@ -12398,6 +12409,25 @@ components:
                 type: number
               units:
                 type: string
+    CatalogDisplayUnits:
+      type: object
+      description: |
+        A variable's unit per units system. On a grid or snapshot product a
+        read with `units=metric` or `units=imperial` serves its values, and
+        reads its thresholds (`where`, `stats`), in this unit; `units=si`
+        uses its `units`. An index product is served in its `units` whatever
+        the system.
+      required: [conversion, metric, imperial]
+      properties:
+        conversion:
+          type: string
+          description: |
+            `absolute` for a value, `delta` for a difference (converted
+            without an offset). New values may be added.
+        metric:
+          type: [string, "null"]
+        imperial:
+          type: [string, "null"]
     CatalogVariable:
       type: object
       description: One variable of a catalog product.
@@ -12445,18 +12475,7 @@ components:
             (assets/data-catalog/README.md).
           example: K
         display_units:
-          type: object
-          required: [conversion, metric, imperial]
-          properties:
-            conversion:
-              type: string
-              description: |
-                `absolute` for a value, `delta` for a difference (converted
-                without an offset). New values may be added.
-            metric:
-              type: [string, "null"]
-            imperial:
-              type: [string, "null"]
+          $ref: '#/components/schemas/CatalogDisplayUnits'
         kind:
           type: string
           description: |
@@ -15326,6 +15345,33 @@ components:
         latest_valid:
           type: string
           format: date-time
+    ReadThreshold:
+      type: object
+      description: One threshold of the request as it was read.
+      required: [word, expression, name, values, unit]
+      properties:
+        word:
+          type: string
+          description: The request word that carried it, `where` or `stats`. New values may be added.
+          example: where
+        expression:
+          type: string
+          description: The `where` expression or `stats` token, as sent.
+          example: snowfall >= 1
+        name:
+          type: string
+          description: The variable it was read for, a `standard_name` (`<product>:<standard_name>` on `/v1/features`). A `stats` token has one entry per selected variable.
+          example: snowfall
+        values:
+          type: array
+          description: The numbers in the order sent; `degree_days` base, then upper.
+          items:
+            type: number
+          example: [1]
+        unit:
+          type: [string, "null"]
+          description: The unit `values` were read in; null for a variable without one.
+          example: in
     SeriesElement:
       type: object
       description: |
@@ -15467,6 +15513,14 @@ components:
         passed:
           type: integer
           description: With `windows` (or `where` over an area), the samples that passed.
+        thresholds:
+          type: array
+          description: |
+            Every `where` value and `stats` threshold the element was read
+            with, in request order, each with the unit it was read in
+            (compare it with `units`); absent when there is none.
+          items:
+            $ref: '#/components/schemas/ReadThreshold'
         notes:
           type: array
           description: |
@@ -17136,6 +17190,13 @@ components:
               type: [string, "null"]
         where:
           $ref: '#/components/schemas/FeaturesWhereEcho'
+        thresholds:
+          type: array
+          description: |
+            On a where read, every `where` value the features were tested
+            with, in request order, each with the unit it was read in.
+          items:
+            $ref: '#/components/schemas/ReadThreshold'
     FeaturesWhereEcho:
       type: object
       description: |

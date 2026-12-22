@@ -37,7 +37,8 @@
           "detail": {
             "type": "object",
             "properties": {},
-            "additionalProperties": {}
+            "additionalProperties": {},
+            "description": "The catalog entry. A `variable_index` row's `units` is the stored unit (`units: si`); its `display_units`, when present, is the unit a get_data call returns the variable in and reads its thresholds in, per `units` system (imperial when the call names none)."
           },
           "example_query": {
             "description": "get_data arguments for this dataset; add a location.",
@@ -533,7 +534,7 @@
             "type": "string"
           },
           "stats": {
-            "description": "Reducers per `step` bucket, over the whole window, or over the area's cells and features. `cumulative:` prefixes sum and degree_days only (a running total). `per_cell:<sum|max|min|mean>:` before `percentile:<p>`, `fraction_above:<v>` or `fraction_below:<v>` (bbox or area only) reduces each cell over the bucket first, then over the area weighted by cell area: the area's percentile of that per-cell value, or the percent of the area above or below v.",
+            "description": "Reducers per `step` bucket, over the whole window, or over the area's cells and features. `cumulative:` prefixes sum and degree_days only (a running total). `per_cell:<sum|max|min|mean>:` before `percentile:<p>`, `fraction_above:<v>` or `fraction_below:<v>` (bbox or area only) reduces each cell over the bucket first, then over the area weighted by cell area: the area's percentile of that per-cell value, or the percent of the area above or below v. Thresholds are read like `where` values (a temperature sum's as a difference).",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -554,7 +555,7 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "description": "`<name> <op> <value>`, op one of == != > >= < <= in (`in`: a comma-separated list); values in request units. On a feature read, name may be `<product>:<variable>`.",
+              "description": "`<name> <op> <value>`, op one of == != > >= < <= in (`in`: a comma-separated list); values in the call's `units`: the variable's `display_units`, else search_data's `display_units_by_unit` for its `units`, else its `units`. On a feature read, name may be `<product>:<variable>`.",
               "type": "string"
             }
           },
@@ -2439,6 +2440,44 @@
                       ],
                       "additionalProperties": {}
                     },
+                    "thresholds": {
+                      "description": "Each threshold this element was read with, as read: the request word (where or stats), its expression as sent, the variable, the numbers and the unit they were read in. Check it against the unit you meant: a bare number is read in the call's `units` system, whatever unit the variable is stored in.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "word": {
+                            "type": "string"
+                          },
+                          "expression": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "word",
+                          "expression",
+                          "name",
+                          "values",
+                          "unit"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
                     "next_cursor": {
                       "description": "This element's next page, as `cursor`. A series element: resend every series select alone, with the words a series takes and the same place or area, every feature_id kept. A features element: resend its select alone, with the words it takes and its place or area, narrowed to its feature_id when the call had several. An index element: resend its select alone, with the words it takes, plus the cursor.",
                       "type": [
@@ -3690,6 +3729,29 @@
           "note": {
             "type": "string"
           },
+          "display_units_by_unit": {
+            "description": "Keyed by a hit's stored `units`: the unit a get_data call returns the hit's variable in, and reads its thresholds (where, stats) in, per `units` system. A call that names no `units` is imperial.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "imperial": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "metric",
+                "imperial"
+              ],
+              "additionalProperties": {}
+            }
+          },
           "hits": {
             "type": "array",
             "items": {
@@ -3722,8 +3784,25 @@
                   "type": "string"
                 },
                 "units": {
-                  "description": "`variable`'s stored catalog unit; a read names the unit it served.",
+                  "description": "`variable`'s stored unit, read and returned by `units: si`; metric and imperial (the default) use the hit's `display_units`, else this unit's entry in `display_units_by_unit`, else this unit.",
                   "type": "string"
+                },
+                "display_units": {
+                  "description": "This hit's own, in place of its `units`' entry in `display_units_by_unit`.",
+                  "type": "object",
+                  "properties": {
+                    "metric": {
+                      "type": "string"
+                    },
+                    "imperial": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "metric",
+                    "imperial"
+                  ],
+                  "additionalProperties": {}
                 },
                 "variables": {
                   "description": "index: every variable the call reads (standard names).",
@@ -3733,7 +3812,7 @@
                   }
                 },
                 "cadence": {
-                  "description": "ISO 8601 update interval.",
+                  "description": "ISO 8601 update interval; left out first when the answer is full (describe_data has it).",
                   "type": "string"
                 },
                 "history": {
