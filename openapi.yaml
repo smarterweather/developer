@@ -4909,7 +4909,10 @@ paths:
           window that starts later that day.
         - `at` (RFC 3339, or a date for its UTC midnight): the one frame in
           effect at that instant, the latest at or before it within one
-          frame step. Not with `run`.
+          frame step. A date on a daily product is that day instead: each
+          variable's value stamped on that UTC date, whatever hour the
+          product stamps it (a high at 12Z, a low at 00Z), so a read of
+          several variables can hold more than one time. Not with `run`.
         - None: an analysis returns its latest frame and a forecast the
           next 24 h, rounded out as above (24 h from the run's
           initialization time with `run`).
@@ -5696,7 +5699,7 @@ paths:
 
         One frame: `at` names it (accepted with `where` even on a product
         that lists no `at`; a product that lists it reads the same
-        instant). A date on a product whose step is a day or more is that
+        instant). A date on a product whose step is one day is that
         UTC day, whatever hour the product stamps it; otherwise the frame
         in effect at `at`: the latest at or before it, within the product's
         coarsest frame spacing (catalog `time.max_step`, else `step`), so
@@ -5908,7 +5911,7 @@ paths:
         - name: at
           in: query
           required: false
-          description: An instant (RFC 3339, or a date for its UTC midnight; on a `day_of_year` product, a date is that local day). With `where`, the where product's frame (a date on a product whose step is a day or more is that UTC day; on a `day_of_year` where product any `at` is its UTC day's normal; otherwise the frame step ending at it), taken on any product.
+          description: An instant (RFC 3339, or a date for its UTC midnight; on a `day_of_year` product, a date is that local day). With `where`, the where product's frame (a date on a product whose step is one day is that UTC day; on a `day_of_year` where product any `at` is its UTC day's normal; otherwise the frame step ending at it), taken on any product.
           schema:
             type: string
         - $ref: '#/components/parameters/FeaturesFilterQuery'
@@ -6991,7 +6994,7 @@ components:
       name: at
       in: query
       required: false
-      description: One instant (RFC 3339, or a date for its UTC midnight); the frame in effect then. Not with `hours`, `start`/`end` or `run`.
+      description: 'One instant (RFC 3339, or a date for its UTC midnight); the frame in effect then. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
       schema:
         type: string
       example: '2026-10-14T15:00:00Z'
@@ -15938,7 +15941,7 @@ components:
         valid_time:
           type: string
           format: date-time
-          description: The ranked frame's valid time (UTC); absent for `mean` and `sum`.
+          description: The ranked frame's valid time (UTC), on a daily product the hour its day's window opens; absent for `mean` and `sum`.
         valid_time_local:
           type: string
           format: date-time
@@ -15969,7 +15972,7 @@ components:
             request's `units`), ready to send as is. It names no run, so
             it returns what follows while the ranked run is still the
             latest. An instant row reads its own frame (`at` its
-            `valid_time`) and returns `value`. A window row reads the
+            `valid_time`, or its date on a daily product) and returns `value`. A window row reads the
             ranking's window (`start` and `end`) with the key's reducer
             as `stats`: a `max` or `min` row returns `value` when the
             ranking is `exact`; a `mean` or `sum` row
