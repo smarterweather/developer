@@ -2275,6 +2275,14 @@ paths:
         product; until then naming it answers `404` `unknown_product`,
         and a point with no model served answers `404` `outside_coverage`.
 
+        Served today: `hrrr` (the lower 48 states) and `hrrr_alaska`
+        (Alaska). No model served covers Hawaii, so a point there answers
+        `404` `outside_coverage`.
+
+        A run is held until the first 00:00 UTC after its start plus 2
+        days (`time.run_history` on `GET /v1/catalog/{product_id}`). An
+        older run, or an `at` that only older runs reach, answers `404`.
+
         ### Words
 
         - One location: `lat` and `lon`, `zip`, or `location`.
@@ -2358,15 +2366,17 @@ paths:
 
         ### Errors
 
-        - `400`: a missing or malformed location, `at` or `run`.
+        - `400`: a missing or malformed location, `at` or `run`, or an `at`
+          or `run` in the year 1.
         - `404` `outside-coverage`: a point outside the 50 US states and DC
           (with `next_steps`); a ZIP or name that does not resolve.
         - `404`: no sounding for the request, by `reason`:
           `unknown_product` (the product has no model sounding),
           `outside_coverage` (the point is off the model's grid, or no
           model served covers it), `outside_time_range` (no run holds
-          `at`), `run_not_held` (the named run is not held or does not
-          reach `at`; `suggested_call` is the same call without `run`),
+          `at`), `run_not_held` (the named run is past its hold, later than
+          now or does not reach `at`; `suggested_call`, absent when `at` is
+          past the hold too, is the same call without `run`),
           `run_incomplete` (the run, named or the newest holding `at`,
           stored only part of its column at `at`), `no_data` (the grid
           cell holds no value).
@@ -8001,9 +8011,10 @@ components:
             `too_many_elements`, `outside_time_range`, `run_not_held` (a
             pinned `run` older than its product holds, or later than now;
             `valid_values` lists the held runs; on
-            `GET /v1/soundings/model`, a `404` that also covers a held run
-            that does not reach `at`, with a `suggested_call` that drops
-            `run`), `run_incomplete` and `no_data` (`GET /v1/soundings/model`
+            `GET /v1/soundings/model`, a `404` with no `valid_values` that
+            also covers a held run that does not reach `at`, with a
+            `suggested_call` that drops `run` unless `at` is past the hold
+            too), `run_incomplete` and `no_data` (`GET /v1/soundings/model`
             only, `404`: the run stored only part of its column at `at`;
             the grid cell holds no value), `outside_coverage`,
             `daylight_unavailable`, `aggregate_not_declared` (a statistic
