@@ -4873,10 +4873,11 @@ paths:
         is answered without and listed in `unresolved`, first in the
         response; when no token resolves, or `where` names a dropped
         token, it is a `404` (`400` when ambiguous) with `did_you_mean`
-        and `suggested_call` when one is close. A catalog product that is
-        public but not served by this route (an MCP-only product, or a REST
-        product that is not a grid or snapshot) is a `404` when it is the
-        only selection, and a `not_public` element beside a servable one.
+        and `suggested_call` when the intended one is clear. A catalog
+        product that is public but not served by this route (an MCP-only
+        product, or a REST product that is not a grid or snapshot) is a
+        `404` when it is the only selection, and a `not_public` element
+        beside a servable one.
 
         ### Time
 
@@ -5124,8 +5125,9 @@ paths:
         region the zone at the region's placeholder (CONUS ranks Central
         time's day, `America/Chicago`), else the UTC day; a zone that
         cannot be looked up answers `no-store`) and an analysis's newest
-        frame, or `at`'s frame (a date is that UTC day). A forecast with no
-        frame there yet ranks its next step, said in `notes`. Over `hours`
+        frame, or `at`'s frame (a date is that UTC day on a daily product,
+        else its 00Z instant). With no time word, a forecast with no frame
+        there yet ranks its next step, said in `notes`. Over `hours`
         or `start` and `end` it names its window reducer: `<key>:max`, `<key>:min`,
         `<key>:mean` or `<key>:sum` (at most 256 frames; a date is a UTC
         day, or over a bbox or area the local day in its zone, at most 16
@@ -8021,7 +8023,7 @@ components:
             type: string
         did_you_mean:
           type: string
-          description: The closest valid value.
+          description: The valid value the rejected one most likely stands for. Absent when none is clear.
         unsupported_word:
           type: string
           description: The word the product's catalog `query` block does not list.
@@ -15296,12 +15298,16 @@ components:
         did_you_mean:
           type: string
           description: |
-            The nearest valid value. A `select` token for
-            `unknown_standard_name`; a bare standard name for
+            The valid value the token most likely stands for. A `select`
+            token for `unknown_standard_name`; a bare standard name for
             `unknown_variable` and a product id for `unknown_product`,
-            each with a `suggested_call` that selects it. Absent when the
-            token was answered at another location or area (a
-            replacement would rewrite what was answered).
+            each with a `suggested_call` that selects it. For
+            `unknown_variable`, given only when the name is clearly one
+            of the product's variables misspelt or written another way
+            (`temperature` for `temperature_2m`); otherwise
+            `valid_values` lists the choices. Absent when the token was
+            answered at another location or area (a replacement would
+            rewrite what was answered).
         suggested_call:
           allOf:
             - $ref: '#/components/schemas/SuggestedCall'
