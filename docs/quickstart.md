@@ -36,9 +36,11 @@ shows a link and a code to approve in the browser, then writes the key
 to `.env` (mode `0600`, gitignored). It prints only a key prefix, never
 the key ([key handling](https://developers.smarterweather.com/agents/#key-handling)).
 
-**No account yet.** Run
-`npx -y @smarterweather/mcp-onboarding@latest trial` for a trial key
-with no account and no browser step. It writes `.env` the same way.
+**No account yet.** After you accept the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/), run
+`npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms` for a
+trial key with no account and no browser step. It writes `.env` the same
+way.
 A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
 
 Keep the key only in `.env`, read it from the environment in code, and
@@ -147,10 +149,18 @@ Result: the same JSON as step 2.
 
 ## 4. Give your agent weather tools
 
-If your agent runs in an MCP client, give it the onboarding skill
-(<https://developers.smarterweather.com/.well-known/skills/smarterweather-onboarding/SKILL.md>).
-It signs you up, creates an API key, and sets up the Weather MCP in your
-client. You approve once in the browser.
+No key yet? Paste this prompt into your agent. It gets a trial key with
+no account, after you accept the Developer Terms.
+
+```text
+Get a Smarter Weather trial key from developers.smarterweather.com/agents
+```
+
+The onboarding skill:
+[SKILL.md](https://developers.smarterweather.com/.well-known/skills/smarterweather-onboarding/SKILL.md).
+
+Result: `.env` holds a trial key. To add the weather tools to your MCP
+client, follow [MCP setup](https://developers.smarterweather.com/mcp-server/setup/).
 
 The same key works on the hosted Weather MCP at
 `https://mcp.smarterweather.com`. For clients that only speak stdio, run
@@ -163,10 +173,7 @@ npx -y @smarterweather/mcp-weather@latest
 
 Agents with a wallet can pay per call on the Weather MCP with
 [x402](https://developers.smarterweather.com/agents/#x402) instead. The
-REST API always needs a key. Client set-up:
-[MCP setup guide](https://developers.smarterweather.com/mcp-server/setup/).
-
-Result: the Weather MCP tools show up in your client.
+REST API always needs a key.
 
 <a id="device-flow"></a>
 
@@ -296,9 +303,12 @@ curl -sS -X POST 'https://clerk.smarterweather.com/oauth/device_authorization' \
 # 4. Discard the access token (unset ACCESS_TOKEN).
 ```
 
-**No one is present.** Run
-`npx -y @smarterweather/mcp-onboarding@latest trial`, named by
-`next_steps.trial.command`. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300. A person can claim the key later
+**No one is present.** A trial key is issued under the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/).
+If your operator has accepted them, run
+`npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`:
+`next_steps.trial.command` with the flag added. If not, stop and say that
+a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300. A person can claim the key later
 from the printed claim link. Without Node.js, follow the `trial` link's
 `description` above: solve the challenge, POST to `mint_endpoint`, and
 write only the `api_key` field to `.env`.

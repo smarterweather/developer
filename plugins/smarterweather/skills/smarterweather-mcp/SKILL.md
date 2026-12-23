@@ -43,7 +43,14 @@ Tool descriptors for the weather MCP:
 
 1. Prefer the CLI with no MCP host when you can:
    - Human present: `npx -y @smarterweather/mcp-onboarding@latest login`
-   - No human: `npx -y @smarterweather/mcp-onboarding@latest trial`
+   - No account: if a person is present, show them the Developer Terms
+     (<https://developers.smarterweather.com/legal/terms/>) and get a yes
+     first. After their yes, run
+     `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`
+     (or stdio `start_trial` with `accept_terms: true`). It creates a
+     trial key with no sign-up and no browser step. An unattended job
+     runs it only when its operator has accepted the terms. If not, it
+     stops and says that a person needs to accept them.
 2. Or connect to the **onboarding MCP** with no credentials, call
    `get_plans` / `get_documentation` / `sign_up`, complete Clerk OAuth
    (stdio bridge loopback on port `3334`), then `create_api_key` /
@@ -92,10 +99,10 @@ flow is unreliable), use the npm stdio bridges. Do **not** append
 - The bridges are thin stdio-to-Streamable-HTTP proxies; all tool
   implementations run on the hosted servers.
 
-Claude Code: run `login` or `trial` in the project root, then add the
-server and start `claude` from the project root, where the bridge finds
-`./.env`. The command passes no key, so none lands in
-`~/.claude.json`:
+Claude Code: run `login`, or `trial --accept-terms` once the terms are
+accepted, in the project root. Then add the server and start `claude`
+from the project root, where the bridge finds `./.env`. The command
+passes no key, so none lands in `~/.claude.json`:
 
 ```bash
 claude mcp add smarterweather -- npx -y @smarterweather/mcp-weather@latest

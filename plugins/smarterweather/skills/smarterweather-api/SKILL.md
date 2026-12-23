@@ -66,8 +66,14 @@ from a browser bundle or mobile app.
 Hard rules:
 
 - **Prefer** `npx -y @smarterweather/mcp-onboarding@latest login` (human
-  present) or `… trial` / stdio `start_trial` (no human). They write
-  `.env` and return only a prefix.
+  present) or `… trial` / stdio `start_trial` (no account).
+  `login` writes `.env`; so does `trial`, after the Developer Terms are
+  accepted. Both return only a prefix. The trial key is issued under the
+  Developer Terms (<https://developers.smarterweather.com/legal/terms/>).
+  An agent shows that link to the person it works for and, after they say
+  yes, runs the command with `--accept-terms` (stdio `start_trial`:
+  `accept_terms: true`). An unattended job passes the flag only when its
+  operator has accepted the terms.
 - **Never** paste a key into chat history, prompts, or commit messages.
 - **Never** commit a key to a repo, even temporarily. Smarter Weather
   participates in GitHub secret scanning; leaked keys are revoked

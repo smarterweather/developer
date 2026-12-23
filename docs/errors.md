@@ -189,6 +189,12 @@ When trial keys are enabled, the 401's `next_steps` also carries `if_no_human_pr
 
 <!-- /generated -->
 
+The trial key is issued under the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/). An
+agent shows that link to the person it works for and, after they say yes,
+runs the `trial` link's `command` with `--accept-terms`. An unattended job
+passes the flag only when its operator has accepted the terms.
+
 `401` and `403` also carry an [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3)
 `WWW-Authenticate: Bearer` challenge. A request with no credentials gets
 the bare `realm` (§3.1); otherwise `error` is `invalid_request`
@@ -207,9 +213,9 @@ human does open it.
 | `type` (URI suffix)     | HTTP | When                                                                                                     | Client reaction                                                                       |
 | ----------------------- | ---- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | <a id="bad-request"></a>`bad-request` | 400  | Malformed query string, missing required parameter, invalid lat/lon.                                     | Fix the request. Do not retry.                                                        |
-| <a id="invalid-request"></a>`invalid-request` | 400 | A key-API request body is malformed: not JSON, not an object, or a field is missing or has the wrong shape. `field` names the offending field (for example `client.name`) when there is one. | Fix the body. When creating a trial key, start from the challenge's `request_example` (set `accept_terms` to `true` once you accept the terms). Do not retry as-is. |
+| <a id="invalid-request"></a>`invalid-request` | 400 | A key-API request body is malformed: not JSON, not an object, or a field is missing or has the wrong shape. `field` names the offending field (for example `client.name`) when there is one. | Fix the body. When creating a trial key, start from the challenge's `request_example`. Set `accept_terms` to true only after the person you work for says yes to the terms, or your operator has accepted them. Do not retry as-is. |
 | <a id="trial-challenge-invalid"></a>`trial-challenge-invalid` | 400 | Trial key creation: the challenge token is invalid, expired, or bound to another IP, or the proof-of-work solution is wrong. | GET a fresh challenge, solve it, and try again. |
-| <a id="terms-not-accepted"></a>`terms-not-accepted` | 400 | Trial key creation or claim: `accept_terms` is not `true`. | Read the terms (the challenge's `terms_url`) and send `"accept_terms": true`. |
+| <a id="terms-not-accepted"></a>`terms-not-accepted` | 400 | Trial key creation or claim: `accept_terms` is not `true`. | Read the terms (the challenge's `terms_url`). Set `accept_terms` to true only after the person you work for says yes to the terms, or your operator has accepted them. |
 | <a id="idempotency-key-reserved"></a>`idempotency-key-reserved` | 400 | An app you signed in to sent `Idempotency-Key: first-key` when creating, rotating, or claiming an API key. That value is reserved. Nothing was created or changed. | Send another value, such as a new UUID. |
 | <a id="unauthorized"></a>`unauthorized` | 401  | `Authorization: Bearer` header missing or malformed, or the key is unrecognized, revoked, or expired.     | Follow `next_steps.recommended` (get a key at the dashboard, or one of the agent paths). Do not retry. Read `detail` for which case it was. |
 | <a id="trial-ended"></a>`trial-ended` | 402  | A trial key's free value ended (lifetime call cap spent or key clock expired) while the claim window is still open. Body carries `reason` (`exhausted` \| `expired`), `claim_expires_at`, and `next_steps.recommended = claim`. | Follow `next_steps.claim` (a developer site page with a claim ticket in the URL fragment). Do not treat as a rate limit; a wait will not restore free value. |
