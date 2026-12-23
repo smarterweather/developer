@@ -504,11 +504,12 @@ paths:
         `outside_coverage`. Do not retry the same point. A `zip` or
         `location` resolves to the place it names inside coverage (so
         `Carolina` is Carolina, RI, not Carolina, PR), allowing a small
-        misspelling of a large city. One that matches no US place, such as
-        a city in another country or a US territory, returns `404`
-        `not-found`, with the closest US names when there are any. One that
-        matches only a territory's weather station returns
-        `outside-coverage`. Both carry `next_steps`.
+        misspelling of a large city. To get another place of that name, add
+        its state or send its `suggested_call` from `location.alternatives`.
+        One that matches no US place, such as a city in another country or a
+        US territory, returns `404` `not-found`, with the closest US names
+        when there are any. One that matches only a territory's weather
+        station returns `outside-coverage`. Both carry `next_steps`.
         Partial-coverage scenarios inside
         coverage are reported via `meta.warnings[]` with a structured
         code so clients can respond programmatically. When a read from
@@ -629,6 +630,8 @@ paths:
                   $ref: '#/components/examples/WeatherBoston'
                 nowcast_rain:
                   $ref: '#/components/examples/WeatherNowcastRain'
+                location_text:
+                  $ref: '#/components/examples/WeatherSpringfield'
         '400':
           $ref: '#/components/responses/Problem400'
         '401':
@@ -7948,6 +7951,80 @@ components:
           generated_at: "2026-04-20T15:06:40Z"
           warnings: []
 
+    WeatherSpringfield:
+      summary: A place name that several places share (location=Springfield, include=location).
+      description: |
+        `GET /v1/weather?location=Springfield&include=location`. The most
+        prominent Springfield answers, and `location.alternatives` lists the
+        next three, each with the call that reads it.
+      value:
+        location:
+          lat: 39.802
+          lon: -89.644
+          name: "Springfield"
+          region: "IL"
+          country: "US"
+          timezone: "America/Chicago"
+          county: "Sangamon"
+          match: "exact"
+          alternatives:
+            - name: "Springfield"
+              region: "MO"
+              county: "Greene"
+              lat: 37.215
+              lon: -93.298
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=37.215&lon=-93.298"
+                query: { include: "location", lat: "37.215", lon: "-93.298" }
+            - name: "Springfield"
+              region: "MA"
+              county: "Hampden"
+              lat: 42.101
+              lon: -72.59
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=42.101&lon=-72.59"
+                query: { include: "location", lat: "42.101", lon: "-72.59" }
+            - name: "Springfield"
+              region: "OH"
+              county: "Clark"
+              lat: 39.924
+              lon: -83.809
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=39.924&lon=-83.809"
+                query: { include: "location", lat: "39.924", lon: "-83.809" }
+        gis:
+          lat: 39.802
+          lon: -89.644
+          city: "Springfield"
+          state: "IL"
+          county: "Sangamon"
+          country: "US"
+          population: 112949
+          timezone: "America/Chicago"
+        units:
+          temperature: "F"
+          wind_speed: "mph"
+          pressure: "inHg"
+          visibility: "mi"
+          precip_amount: "in"
+          altitude: "ft"
+          solar_radiation: "W/m^2"
+        attribution:
+          sources:
+            - "NOAA/NWS"
+            - "NBM"
+            - "GFS"
+            - "HRRR"
+            - "RTMA"
+            - "MRMS"
+          notice: "Data sourced from NOAA/NWS public products. Derived products produced by Smarter Weather."
+        meta:
+          schema_version: "1.0.0"
+          generated_at: "2026-04-20T14:30:00Z"
+
     WeatherBatchRequestTwoLocations:
       summary: Two locations (one by lat/lon, one by ZIP) with shared `include`.
       value:
@@ -9328,6 +9405,67 @@ components:
           type: string
           description: ZIP code (US only).
           example: "02108"
+        match:
+          type: string
+          x-stability: experimental
+          description: |
+            How a `location` text named this place; present only when the
+            request used `location`. `exact`: the text is the place's name,
+            its station id or a ZIP, however it is worded
+            (`City of Chicago`). `corrected`: the text is not this place's
+            name, and this is the place read from it, such as Phoenix for
+            `Pheonix`. New values may be added; any value but `exact` means
+            the text is not the place's name as written.
+
+            **Experimental** (`x-stability: experimental`): excluded from the
+            90-day breaking-change commitment.
+          example: exact
+        alternatives:
+          type: array
+          x-stability: experimental
+          description: |
+            Up to three other places a `location` text could mean, most
+            prominent first; omitted when there are none to list. They share
+            this place's name, except that a small community whose exact name
+            is the text (`Huston` is answered as Houston, TX and lists
+            Huston, ID), or a station whose id is the text, comes first. When
+            the text gives a county beside the place's name, all are in a
+            county of that name. Omitted does not mean the name is unique.
+
+            **Experimental** (`x-stability: experimental`): excluded from the
+            90-day breaking-change commitment.
+          items:
+            $ref: '#/components/schemas/LocationAlternative'
+
+    LocationAlternative:
+      type: object
+      description: Another place a `location` text could mean, and the request for it.
+      required: [name, lat, lon, suggested_call]
+      properties:
+        name:
+          type: string
+          example: "Springfield"
+        region:
+          type: string
+          description: State abbreviation.
+          example: "MO"
+        county:
+          type: string
+          description: County name, when known.
+          example: "Greene"
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        suggested_call:
+          $ref: '#/components/schemas/SuggestedCall'
+          description: Your request with this place's `lat` and `lon` in place of `location`; on `/v1/weather/batch`, for this one place.
 
     Current:
       type: object
