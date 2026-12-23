@@ -8625,6 +8625,8 @@ components:
       description: |
         Minute-scale MRMS radar precipitation nowcast for the queried
         location. Populated when `include=nowcast` is requested.
+        Left out when the latest frame is over 15 minutes old;
+        `meta.warnings` then carries `stale_source`.
       properties:
         interval_seconds:
           type: integer
@@ -14060,7 +14062,8 @@ components:
               product (its age is the `meta.freshness` entry with the same
               `product_id`) and `fields` lists the fields in `section` it
               leaves `null` (or omits, for optional fields such as
-              `aqi_category`). Unlike `stale_response`, the response was not
+              `aqi_category`). `fields` is absent when the whole section is
+              left out. Unlike `stale_response`, the response was not
               replayed from cache.
             - `not_enabled`: the requested section is not enabled for this
               API key.
