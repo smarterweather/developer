@@ -10062,6 +10062,10 @@ components:
           format: double
           minimum: 0
           maximum: 100
+          description: >-
+            Highest thunderstorm probability in any one forecast step,
+            percent. `conditions` can name storms when this is low, because
+            it also reads the chance over 6 hours.
         aqi_max:
           type: [number, "null"]
           format: double
@@ -10360,6 +10364,10 @@ components:
           format: double
           minimum: 0
           maximum: 100
+          description: >-
+            Highest thunderstorm probability in any one forecast step,
+            percent. `conditions` can name storms when this is low, because
+            it also reads the chance over 6 hours.
         cape:
           type: [number, "null"]
           format: double
@@ -10382,9 +10390,10 @@ components:
             hours) and for a period none of those hours reach. `mix` is
             rain and snow, or a wintry mix; `sleet` is ice pellets. `""`,
             `none` and `unknown` are reserved and not currently served.
-            Thunder is never a type: it is reported in `conditions` and
-            `thunderstorm_probability` (`thunder_possible` flags thunder
-            with snow).
+            Thunder is never a type: `conditions` names it, usually from the
+            chance of thunder over 6 hours, which can be well above
+            `thunderstorm_probability` (the highest chance in any one
+            forecast step). `thunder_possible` flags thunder with snow.
         thunder_possible:
           type: boolean
           default: false
