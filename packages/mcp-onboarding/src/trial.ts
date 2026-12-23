@@ -3,6 +3,7 @@ import {
   checkAlreadyConfigured,
   resolveSinkTarget,
   trackedEnvError,
+  unwritableEnvError,
   writeNewKey,
   type AlreadyConfigured,
 } from './sink.js';
@@ -35,6 +36,7 @@ export type StartTrialOk = {
   limits?: unknown;
   consume: string;
   consume_mcp: string;
+  warning?: string;
 };
 
 export type StartTrialAlready = AlreadyConfigured;
@@ -96,6 +98,9 @@ export async function startTrial(deps: StartTrialDeps): Promise<StartTrialResult
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return already;
 
+  const unwritable = unwritableEnvError(target.path);
+  if (unwritable) return { status: 'error', error: 'env_path', detail: unwritable };
+
   // Before the shared lock: a call with no acceptance must not join one that has it.
   if (deps.acceptTerms !== true) return { status: 'terms_required', terms_url: TERMS_URL };
 
@@ -126,11 +131,19 @@ export function resetStartTrialLock(): void {
   inFlight = undefined;
 }
 
-export const TRIAL_CONSUME =
-  'set -a; . ./.env; set +a; curl -sS -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" \'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53\'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.';
+/** Shell that reads only the key line of `envPath`, so no other line in it can run or break the call. */
+function readKey(envPath: string): string {
+  const quoted = `'${envPath.replaceAll("'", `'\\''`)}'`;
+  return `KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\\(sw_.*\\)$/\\1/p' ${quoted})"`;
+}
 
-export const TRIAL_CONSUME_MCP =
-  'set -a; . ./.env; set +a; curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" -H \'Content-Type: application/json\' -H \'Accept: application/json, text/event-stream\' -d \'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}\'';
+export function trialConsume(envPath: string): string {
+  return `${readKey(envPath)}; curl -sS -H "Authorization: Bearer $KEY" 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.`;
+}
+
+export function trialConsumeMcp(envPath: string): string {
+  return `${readKey(envPath)}; curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}'`;
+}
 
 export const TRIAL_CLAIM_NOTE =
   'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
@@ -210,9 +223,10 @@ async function mintTrial(deps: StartTrialDeps, envPath: string): Promise<StartTr
       key_prefix: written.key_prefix,
       env_path: written.env_path,
       terms_url: TERMS_URL,
-      consume: TRIAL_CONSUME,
-      consume_mcp: TRIAL_CONSUME_MCP,
+      consume: trialConsume(written.env_path),
+      consume_mcp: trialConsumeMcp(written.env_path),
     };
+    if (written.warning) result.warning = written.warning;
     if (typeof minted.claim_ticket === 'string' && minted.claim_ticket.startsWith('sw_claim_')) {
       result.claim_ticket = minted.claim_ticket;
     }

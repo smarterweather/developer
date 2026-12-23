@@ -5,6 +5,7 @@ import {
   alreadyConfiguredHandling,
   checkAlreadyConfigured,
   trackedEnvError,
+  unwritableEnvError,
   writeNewKey,
   writeReplacedKey,
 } from './sink.js';
@@ -278,6 +279,8 @@ export function attachJsonRpcProxy(opts: {
               return reply(toolResult({ ...already, handling: alreadyConfiguredHandling(already) }));
             }
           }
+          const unwritable = unwritableEnvError(target.path);
+          if (unwritable) return reply(toolError(unwritable));
         } catch (e) {
           return reply(toolError(`cannot use the .env target: ${(e as Error).message}`));
         }
@@ -385,6 +388,7 @@ async function sinkChildResult(
         obj.key_prefix = written.key_prefix;
         obj.env_path = written.env_path;
         obj.handling = 'written to .env; not shown';
+        if (written.warning) obj.warning = written.warning;
       });
     } catch (e) {
       return toolError(
@@ -436,6 +440,7 @@ async function sinkChildResult(
       obj.key_prefix = written.key_prefix;
       obj.env_path = written.env_path;
       obj.handling = 'written to .env; not shown';
+      if (written.warning) obj.warning = written.warning;
     });
   } catch (e) {
     return toolError(

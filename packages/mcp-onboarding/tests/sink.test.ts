@@ -31,6 +31,15 @@ describe('sink', () => {
     expect(readFileSync(envPath, 'utf8')).toContain(FAKE);
   });
 
+  it('writeNewKey replaces an unexpanded placeholder and refuses a usable key', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'sw-sink-')), '.env');
+    writeFileSync(envPath, `FOO=1\n${KEY_VAR}=\${${KEY_VAR}}\n`);
+    writeNewKey(envPath, FAKE);
+    expect(readFileSync(envPath, 'utf8')).toBe(`FOO=1\n${KEY_VAR}=${FAKE}\n`);
+    expect(() => writeNewKey(envPath, FAKE2)).toThrow(/already set/);
+    expect(readFileSync(envPath, 'utf8')).toContain(FAKE);
+  });
+
   it('writeReplacedKey replaces an existing key line', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-sink-'));
     const envPath = join(dir, '.env');

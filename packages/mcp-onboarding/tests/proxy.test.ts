@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KEY_VAR } from '../src/env.js';
 import { attachJsonRpcProxy, rewriteToolsList } from '../src/proxy.js';
 import { resetStartTrialLock, startTrialTool } from '../src/trial.js';
@@ -475,6 +475,53 @@ describe('json-rpc proxy', () => {
       expect(msg.result.structuredContent.error).toMatch(/tracked by git/);
     }
     expect(childSaw.join('')).toBe('');
+  });
+
+  it.each(['create_api_key', 'rotate_api_key'])(
+    '%s is not forwarded when the key could not be saved',
+    async (name) => {
+      const badGitignore = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+      mkdirSync(join(badGitignore, '.gitignore'));
+      const badEnv = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+      mkdirSync(join(badEnv, '.env'));
+      for (const dir of [badGitignore, badEnv]) {
+        const { hostIn, hostOut, childSaw } = wire(join(dir, '.env'));
+        const outP = nextLine(hostOut);
+        hostIn.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name, arguments: {} } })}\n`,
+        );
+        const { result } = JSON.parse(await outP);
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent.error).toMatch(/no key was created or replaced|cannot use the \.env target/);
+        expect(childSaw.join('')).toBe('');
+      }
+    },
+  );
+
+  it.each([
+    ['create_api_key', { key: FAKE2, keyId: 'key_2' }],
+    [
+      'rotate_api_key',
+      { newKey: { key: FAKE2, keyId: 'key_2' }, oldKey: { keyId: 'key_1', keyPrefix: FAKE.slice(0, 12) } },
+    ],
+  ])('%s keeps the key and says so when .gitignore breaks after the check', async (name, structuredContent) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+    const envPath = join(dir, '.env');
+    if (name === 'rotate_api_key') writeFileSync(envPath, `${KEY_VAR}=${FAKE}\n`);
+    const { hostIn, hostOut, childOut, childSaw } = wire(envPath);
+    hostIn.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name, arguments: {} } })}\n`,
+    );
+    await vi.waitFor(() => expect(childSaw.join('')).toContain(name));
+    mkdirSync(join(dir, '.gitignore'));
+    const outP = nextLine(hostOut);
+    childOut.write(`${JSON.stringify({ jsonrpc: '2.0', id: 42, result: { structuredContent } })}\n`);
+    const line = await outP;
+    const { result } = JSON.parse(line);
+    expect(result).not.toHaveProperty('isError');
+    expect(result.structuredContent.warning).toMatch(/^The key is saved in .*, but \.env could not be added/);
+    expect(KEY_LEAK_RE.test(line)).toBe(false);
+    expect(readFileSync(envPath, 'utf8')).toBe(`${KEY_VAR}=${FAKE2}\n`);
   });
 
   it('passes a JSON-RPC error for a sink call through and forgets the id', async () => {

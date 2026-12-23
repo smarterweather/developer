@@ -1,9 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { solvePow } from '../src/pow.js';
-import { resetStartTrialLock, startTrial, startTrialTool, TERMS_URL } from '../src/trial.js';
+import {
+  resetStartTrialLock,
+  startTrial,
+  startTrialTool,
+  TERMS_URL,
+  trialConsume,
+  trialConsumeMcp,
+} from '../src/trial.js';
 
 const FAKE = `sw_live_${'cd'.repeat(20)}`;
 const TOKEN = 'sw-pow-vector-v1';
@@ -50,7 +58,7 @@ describe('startTrial', () => {
       expect(result.env_path).toBe(envPath);
       expect(result.claim_ticket).toBe('sw_claim_testticket'); // log-scrubber-allow (fake fixture)
       expect(result.claim_url).toBeUndefined();
-      expect(result.consume).toContain('set -a');
+      expect(result.consume).toContain(`'${envPath}'`);
       const dumped = JSON.stringify(result);
       expect(dumped.includes(FAKE)).toBe(false);
       expect(dumped.includes('#key=')).toBe(false);
@@ -132,21 +140,22 @@ describe('startTrial', () => {
     if (result.status === 'error') expect(result.error).toBe('trial_unavailable');
   });
 
-  it('saves no key when .gitignore cannot be written, as the error says', async () => {
+  it('sends no request when .gitignore cannot take the .env line', async () => {
     resetStartTrialLock();
     const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-trial-'));
     mkdirSync(join(dir, '.gitignore'));
-    const result = await startTrial({
-      cwd: dir,
-      homedir: '/Users/nobody',
-      acceptTerms: true,
-      fetchImpl: async (input) =>
-        String(input).endsWith('/challenge')
-          ? jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS })
-          : jsonResponse(200, { api_key: FAKE }),
-    });
+    const result = await startTrialTool(
+      { accept_terms: true },
+      {
+        cwd: dir,
+        homedir: '/Users/nobody',
+        fetchImpl: async () => {
+          throw new Error('must not be called');
+        },
+      },
+    );
     expect(result).toMatchObject({ status: 'error', error: 'env_path' });
-    expect(JSON.stringify(result).includes(FAKE)).toBe(false);
+    expect((result as { detail: string }).detail).toMatch(/^no key was created or replaced/);
     expect(existsSync(join(dir, '.env'))).toBe(false);
   });
 
@@ -228,5 +237,46 @@ describe('startTrialTool', () => {
     expect(result).not.toHaveProperty('claim_note');
     expect(JSON.stringify(result).includes(FAKE)).toBe(false);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+});
+
+describe('consume lines', () => {
+  const shells = ['bash', 'zsh', 'sh', 'dash'].filter(
+    (sh) => spawnSync(sh, ['-c', 'exit 0']).status === 0,
+  );
+
+  it.each(shells)('send the key from the written path in %s and never print it', (shell) => {
+    const root = mkdtempSync(join(tmpdir(), 'sw-consume-'));
+    const dir = join(root, "it's a folder");
+    mkdirSync(dir);
+    const envPath = join(dir, 'my.env');
+    // Sourcing this file would fail or run a command; an empty key line comes first.
+    writeFileSync(
+      envPath,
+      `GREETING=it's fine\nX=$(touch "${root}/ran")\nSMARTERWEATHER_API_KEY=\nSMARTERWEATHER_API_KEY=${FAKE}\n`,
+    );
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'curl'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CURL_ARGS"\n', { mode: 0o755 });
+
+    for (const [line, url] of [
+      [trialConsume(envPath).split('. Do not cat')[0], 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'],
+      [trialConsumeMcp(envPath), 'https://mcp.smarterweather.com/'],
+    ]) {
+      const args = join(root, 'args');
+      writeFileSync(args, '');
+      const run = spawnSync(shell, ['-c', line], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: `${bin}:${process.env.PATH}`, CURL_ARGS: args },
+      });
+      expect(run.status).toBe(0);
+      const sent = readFileSync(args, 'utf8').split('\n');
+      expect(sent).toContain(`Authorization: Bearer ${FAKE}`);
+      expect(sent).toContain(url);
+      expect(run.stdout + run.stderr).toBe('');
+      expect(line).not.toContain(FAKE);
+    }
+    expect(existsSync(join(root, 'ran'))).toBe(false);
   });
 });

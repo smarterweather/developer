@@ -11,6 +11,7 @@ import {
   checkAlreadyConfigured,
   resolveSinkTarget,
   trackedEnvError,
+  unwritableEnvError,
   writeNewKey,
   type AlreadyConfigured,
   type SinkResolveDeps,
@@ -184,6 +185,9 @@ export async function runTrialCli(
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return printAlreadyConfigured(deps, already, opts.json);
 
+  const unwritable = unwritableEnvError(target.path);
+  if (unwritable) return fail(deps, 'trial', opts.json, 'env_path', unwritable, 2);
+
   const result = await startTrial({
     ...deps,
     envFile: target.path,
@@ -214,6 +218,7 @@ export async function runTrialCli(
   if (result.claim_note) payload.claim_note = result.claim_note;
   if (result.expires_at) payload.expires_at = result.expires_at;
   if (result.claim_expires_at) payload.claim_expires_at = result.claim_expires_at;
+  if (result.warning) payload.warning = result.warning;
   assertNoLeak(payload);
 
   if (opts.json) {
@@ -227,6 +232,7 @@ export async function runTrialCli(
     if (result.claim_expires_at) out(deps, `claim_expires_at ${result.claim_expires_at}`);
     out(deps, `consume ${result.consume}`);
     out(deps, `consume_mcp ${result.consume_mcp}`);
+    if (result.warning) out(deps, `warning ${result.warning}`);
   }
   return 0;
 }
@@ -272,6 +278,9 @@ export async function runLoginCli(
 
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return printAlreadyConfigured(deps, already, opts.json);
+
+  const unwritable = unwritableEnvError(target.path);
+  if (unwritable) return fail(deps, 'login', opts.json, 'env_path', unwritable, 2);
 
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sleep = deps.sleep ?? defaultSleep;
@@ -443,11 +452,16 @@ export async function runLoginCli(
     status: 'ok',
     key_prefix: written.key_prefix,
     env_path: written.env_path,
+    ...(written.warning ? { warning: written.warning } : {}),
   };
   assertNoLeak(payload);
 
-  if (opts.json) out(deps, JSON.stringify(payload));
-  else out(deps, `ok ${written.key_prefix} ${written.env_path}`);
+  if (opts.json) {
+    out(deps, JSON.stringify(payload));
+  } else {
+    out(deps, `ok ${written.key_prefix} ${written.env_path}`);
+    if (written.warning) out(deps, `warning ${written.warning}`);
+  }
   return 0;
 }
 

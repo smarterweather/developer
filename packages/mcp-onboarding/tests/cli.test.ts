@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -114,9 +114,12 @@ If you are that person and you accept, run the same command.
 If nobody can answer, stop here and say that a person needs to accept the terms.`;
 const CLAIM_NOTE =
   'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
-const CONSUME =
-  'set -a; . ./.env; set +a; curl -sS -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" \'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53\'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.';
-const CONSUME_MCP = `set -a; . ./.env; set +a; curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}'`;
+const readKey = (envPath: string) =>
+  String.raw`KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\(sw_.*\)$/\1/p' '${envPath}')"; `;
+const consume = (envPath: string) =>
+  `${readKey(envPath)}curl -sS -H "Authorization: Bearer $KEY" 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.`;
+const consumeMcp = (envPath: string) =>
+  `${readKey(envPath)}curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}'`;
 
 /** A trial run in an empty folder. By default any request is an error, and is counted. */
 function trialRun(fetchImpl?: typeof fetch) {
@@ -200,8 +203,8 @@ describe('runTrialCli', () => {
       `claim_note ${CLAIM_NOTE}`,
       'expires_at 2099-01-01T00:00:00Z',
       'claim_expires_at 2099-01-08T00:00:00Z',
-      `consume ${CONSUME}`,
-      `consume_mcp ${CONSUME_MCP}`,
+      `consume ${consume(envPath)}`,
+      `consume_mcp ${consumeMcp(envPath)}`,
     ]);
     expect(run.stderr).toEqual([]);
     expect(KEY_LEAK_RE.test(run.stdout.join('\n'))).toBe(false);
@@ -222,8 +225,8 @@ describe('runTrialCli', () => {
       claim_note: CLAIM_NOTE,
       expires_at: '2099-01-01T00:00:00Z',
       claim_expires_at: '2099-01-08T00:00:00Z',
-      consume: CONSUME,
-      consume_mcp: CONSUME_MCP,
+      consume: consume(join(run.dir, '.env')),
+      consume_mcp: consumeMcp(join(run.dir, '.env')),
     });
     expect(KEY_LEAK_RE.test(run.stdout[0])).toBe(false);
   });
@@ -495,7 +498,6 @@ describe('runLoginCli', () => {
   it('names the keyId to revoke when the minted key cannot be written', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-login-'));
     const blocker = join(dir, 'not-a-dir');
-    writeFileSync(blocker, '');
     const stdout: string[] = [];
     const code = await runLoginCli(
       {
@@ -510,6 +512,7 @@ describe('runLoginCli', () => {
           const url = String(input);
           if (url.includes('/device_authorization')) return device();
           if (url.includes('/oauth/token')) return jsonResponse(200, { access_token: FAKE_TOKEN });
+          writeFileSync(blocker, ''); // the path breaks after the check, once the key exists
           return jsonResponse(200, { key: FAKE, keyId: 'key_orphan' });
         },
       },
@@ -549,4 +552,70 @@ describe('git-tracked .env', () => {
     expect(fetched).toBe(0);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toBe('OTHER=1\n');
   });
+});
+
+describe('.gitignore that cannot take the .env line', () => {
+  const noFetch = async (): Promise<Response> => {
+    throw new Error('must not be called');
+  };
+  const run = async (command: 'trial' | 'login', dir: string, fetchImpl: typeof fetch) => {
+    resetStartTrialLock();
+    const stdout: string[] = [];
+    const deps = {
+      cwd: dir,
+      homedir: '/Users/nobody',
+      stdout: (l: string) => stdout.push(l),
+      stderr: () => undefined,
+      sleep: async () => undefined,
+      now: frozenNow,
+      fetchImpl,
+    };
+    const code =
+      command === 'trial'
+        ? await runTrialCli(deps, { json: true, acceptTerms: true })
+        : await runLoginCli(deps, { json: true });
+    return { code, last: JSON.parse(stdout[stdout.length - 1]) };
+  };
+
+  it.each(['trial', 'login'] as const)('%s: exit 2, no request, no .env', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    mkdirSync(join(dir, '.gitignore'));
+    const { code, last } = await run(command, dir, noFetch);
+    expect(code).toBe(2);
+    expect(last).toMatchObject({ status: 'error', error: 'env_path' });
+    expect(last.detail).toMatch(/^no key was created or replaced/);
+    expect(existsSync(join(dir, '.env'))).toBe(false);
+  });
+
+  it.each(['trial', 'login'] as const)('%s: a read-only one that already lists .env is fine', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    writeFileSync(join(dir, '.gitignore'), 'node_modules\n.env\n');
+    chmodSync(join(dir, '.gitignore'), 0o444);
+    const { code, last } = await run(command, dir, createsKey(() => undefined));
+    expect(code).toBe(0);
+    expect(last).not.toHaveProperty('warning');
+  });
+
+  it.each(['trial', 'login'] as const)('%s: if it breaks after the check, the key is kept and the result says so', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    const { code, last } = await run(command, dir, createsKey(() => mkdirSync(join(dir, '.gitignore'))));
+    expect(code).toBe(0);
+    expect(last.status).toBe('ok');
+    expect(last.warning).toMatch(/^The key is saved in .*, but \.env could not be added to \.gitignore/);
+    expect(KEY_LEAK_RE.test(JSON.stringify(last))).toBe(false);
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+
+  function createsKey(onCreate: () => void): typeof fetch {
+    return async (input) => {
+      const url = String(input);
+      if (url.includes('/device_authorization')) return device();
+      if (url.includes('/oauth/token')) return jsonResponse(200, { access_token: FAKE_TOKEN });
+      if (url.endsWith('/challenge')) {
+        return jsonResponse(200, { challenge_token: 'sw-pow-vector-v1', difficulty_bits: 12 });
+      }
+      onCreate();
+      return jsonResponse(200, { key: FAKE, api_key: FAKE, keyId: 'key_1' });
+    };
+  }
 });
