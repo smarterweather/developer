@@ -7063,7 +7063,15 @@ components:
         reach that still holds 5 minutes later (with no reach or no run
         served, without the sum).
         The reach does not refuse `max`, `min`, `mean`, counts or an `at`
-        read. A probability's reduced value says what its percent is a percent of in
+        read. A total whose windows overlap (its `period` is longer than
+        the time between the frames that hold its values, such as a 24 h
+        total every hour) takes none of these sums unless the read is
+        one frame (`at`, or an analysis with no time word): they would
+        count the same hours more than once. The same `400` gives that
+        spacing in its `detail`; its `suggested_call` drops the sum and,
+        with no other stats token, returns the frames, each one a total
+        (over a bbox or area, their `mean` by `step`).
+        A probability's reduced value says what its percent is a percent of in
         `reference_classes`. A direction (catalog `circular`, a wind
         direction) takes `mean` only, a vector mean: the direction of the
         mean of its samples' unit vectors (an area weights them by cell
@@ -14000,7 +14008,9 @@ components:
             omits a product whose data produced a forecast row or section
             this response serves, and may list one whose contribution is not
             visible: attribution is per row, so a masked value or a field
-            projection (`fields`, `view`) does not narrow it.
+            projection (`fields`, `view`) does not narrow it. It also
+            lists a product named by a `stale_source` warning, for its
+            age only: its data is not served.
           items:
             $ref: '#/components/schemas/SourceFreshness'
         warnings:
@@ -14110,7 +14120,8 @@ components:
       type: object
       description: >-
         Freshness metadata for a single upstream data source that supplied
-        data to a forecast row or section in this response.
+        data to a forecast row or section in this response, or that a
+        `stale_source` warning names.
       required: [source, product_id, age_seconds]
       properties:
         source:
