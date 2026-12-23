@@ -48,8 +48,8 @@ The recommended onboarding flow is:
 2. Or install the onboarding plugin / `@smarterweather/mcp-onboarding`,
    restart the client, and tell the agent "set up Smarter Weather for me."
    It will open a Clerk signup URL, OAuth you, mint a key into `.env`
-   (`start_trial` / sunk `create_api_key`), and emit weather-client
-   config (`configure_mcp`).
+   (`start_trial` with `accept_terms: true` / sunk `create_api_key`), and
+   emit weather-client config (`configure_mcp`).
 3. Restart the client with the weather plugin or
    `@smarterweather/mcp-weather` wired in (`envFile` /
    `cwd/.env` is enough — no key in argv).

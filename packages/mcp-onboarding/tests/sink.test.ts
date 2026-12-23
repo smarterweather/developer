@@ -25,6 +25,12 @@ describe('sink', () => {
     expect(JSON.stringify(written).includes(FAKE)).toBe(false);
   });
 
+  it('writeNewKey creates the folder of a new .env path', () => {
+    const envPath = join(mkdtempSync(join(tmpdir(), 'sw-sink-')), 'new', '.env');
+    writeNewKey(envPath, FAKE);
+    expect(readFileSync(envPath, 'utf8')).toContain(FAKE);
+  });
+
   it('writeReplacedKey replaces an existing key line', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-sink-'));
     const envPath = join(dir, '.env');

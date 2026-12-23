@@ -185,6 +185,7 @@ export function replaceEnvKey(filePath: string, key: string): void {
 }
 
 export function ensureGitignore(dir: string): void {
+  mkdirSync(dir, { recursive: true });
   const gi = resolve(dir, '.gitignore');
   let body = '';
   try {

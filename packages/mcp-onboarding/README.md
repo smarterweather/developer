@@ -4,7 +4,7 @@ stdio bridge to the [Smarter Weather developer onboarding MCP server](https://mc
 
 Requires Node.js 22 or later.
 
-A thin wrapper around [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) with Smarter Weather defaults. Discovery and account tools run server-side. `start_trial` is answered **locally**: the package mints over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), and returns only a 12-character `key_prefix`. Via the stdio bridge, hosted `create_api_key` / `rotate_api_key` also sink into `.env` and strip the plaintext. After upgrading the package, restart the MCP server so the new interceptor is loaded.
+A thin wrapper around [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) with Smarter Weather defaults. Discovery and account tools run server-side. `start_trial` is answered **locally**: once called with `accept_terms: true`, the package mints over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), and returns only a 12-character `key_prefix`. Via the stdio bridge, hosted `create_api_key` / `rotate_api_key` also sink into `.env` and strip the plaintext. After upgrading the package, restart the MCP server so the new interceptor is loaded.
 
 ## CLI (no MCP host)
 

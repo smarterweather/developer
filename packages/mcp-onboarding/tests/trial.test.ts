@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +67,7 @@ describe('startTrial', () => {
       cwd: dir,
       homedir: '/Users/nobody',
       processEnvKey: FAKE,
+      acceptTerms: false,
       fetchImpl: async () => {
         minted += 1;
         return jsonResponse(500, {});
@@ -112,7 +113,7 @@ describe('startTrial', () => {
     const deps = { cwd: dir, homedir: '/Users/nobody', fetchImpl };
     const [accepted, bare] = await Promise.all([
       startTrial({ ...deps, acceptTerms: true }),
-      startTrial(deps),
+      startTrial({ ...deps, acceptTerms: false }),
     ]);
     expect(accepted.status).toBe('ok');
     expect(bare).toEqual({ status: 'terms_required', terms_url: TERMS_URL });
@@ -131,6 +132,24 @@ describe('startTrial', () => {
     if (result.status === 'error') expect(result.error).toBe('trial_unavailable');
   });
 
+  it('saves no key when .gitignore cannot be written, as the error says', async () => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-trial-'));
+    mkdirSync(join(dir, '.gitignore'));
+    const result = await startTrial({
+      cwd: dir,
+      homedir: '/Users/nobody',
+      acceptTerms: true,
+      fetchImpl: async (input) =>
+        String(input).endsWith('/challenge')
+          ? jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS })
+          : jsonResponse(200, { api_key: FAKE }),
+    });
+    expect(result).toMatchObject({ status: 'error', error: 'env_path' });
+    expect(JSON.stringify(result).includes(FAKE)).toBe(false);
+    expect(existsSync(join(dir, '.env'))).toBe(false);
+  });
+
   it.each([undefined, false])(
     'stops for the terms before any request when acceptTerms is %s',
     async (acceptTerms) => {
@@ -140,7 +159,7 @@ describe('startTrial', () => {
       const result = await startTrial({
         cwd: dir,
         homedir: '/Users/nobody',
-        acceptTerms,
+        acceptTerms: acceptTerms as boolean,
         fetchImpl: async () => {
           requests += 1;
           throw new Error('no request may be sent before acceptance');

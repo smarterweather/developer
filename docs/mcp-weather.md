@@ -66,7 +66,8 @@ and prints these steps.
 
 Both write `SMARTERWEATHER_API_KEY` to `./.env` (mode `0600`,
 gitignored) and print only a key prefix. The onboarding stdio
-bridge's `start_trial` tool does the same. You can also set
+bridge's `start_trial` tool does the same when called with
+`accept_terms: true`. You can also set
 `SMARTERWEATHER_API_KEY` in the bridge's environment.
 Resolution order: process env →
 `SMARTERWEATHER_ENV_FILE` → `cwd/.env` (refuses `/` and `$HOME`).

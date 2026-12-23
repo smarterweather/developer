@@ -52,6 +52,11 @@ if (cli?.command === 'unknown') {
   console.error(`@smarterweather/mcp-onboarding: unknown command "${cli.arg}"\n\n${USAGE}`);
   process.exit(2);
 }
+if (cli?.command === 'usage') {
+  // eslint-disable-next-line no-console
+  console.error(`@smarterweather/mcp-onboarding: ${cli.message}\n\n${USAGE}`);
+  process.exit(2);
+}
 if (cli) {
   const deps = {
     envFile: process.env[ENV_FILE_VAR],

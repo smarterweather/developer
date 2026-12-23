@@ -66,7 +66,7 @@ export type StartTrialDeps = {
   cwd: string;
   homedir: string;
   /** The person's own yes to the Developer Terms. Anything but true creates nothing. */
-  acceptTerms?: boolean;
+  acceptTerms: boolean;
 };
 
 type ChallengeBody = {

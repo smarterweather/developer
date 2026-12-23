@@ -42,7 +42,26 @@ describe('parseCliArgs', () => {
     expect(parseCliArgs(['trial', '--accept-terms'])).toEqual(accepted);
     expect(parseCliArgs(['--accept-terms', 'trial'])).toEqual(accepted);
     expect(parseCliArgs(['--json', '--accept-terms', 'trial'])).toEqual({ ...accepted, json: true });
-    expect(parseCliArgs(['trial', '--accept-terms=false'])).toEqual({ ...accepted, acceptTerms: false });
+  });
+
+  it.each([
+    ['trial', '--accept-terms', 'false'],
+    ['trial', '--accept-terms', '--accept-terms=false'],
+    ['trial', '--accept-terms=true'],
+    ['--accept-terms=true', 'trial'],
+    ['trial', '--accept-term'],
+    ['trial', 'login'],
+    ['--accept-terms'],
+    ['--accept-terms', 'login'],
+    ['--accept-terms', 'https://mcp.example.com'],
+  ])('is a usage error, never acceptance or the bridge: %s %s %s', (...argv) => {
+    expect(parseCliArgs(argv.filter((a) => a !== undefined))).toMatchObject({ command: 'usage' });
+  });
+
+  it('--help after a command prints help instead of running it', () => {
+    expect(parseCliArgs(['trial', '--accept-terms', '--help'])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['trial', '-h'])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['login', '--help'])).toEqual({ command: 'help' });
   });
 
   it('routes help and unknown words instead of starting the proxy', () => {
@@ -142,7 +161,7 @@ describe('runTrialCli', () => {
     Object.defineProperty(process.stdin, 'isTTY', { value: isTTY, configurable: true });
     const reads = (['on', 'read', 'resume'] as const).map((m) => vi.spyOn(process.stdin, m));
     try {
-      expect(await runTrialCli(deps, {})).toBe(3);
+      expect(await runTrialCli(deps, { acceptTerms: false })).toBe(3);
       for (const read of reads) expect(read).not.toHaveBeenCalled();
     } finally {
       if (before) Object.defineProperty(process.stdin, 'isTTY', before);
@@ -156,7 +175,7 @@ describe('runTrialCli', () => {
 
   it('--json without --accept-terms: one terms_required object, exit 3', async () => {
     const { run, deps } = trialRun();
-    expect(await runTrialCli(deps, { json: true })).toBe(3);
+    expect(await runTrialCli(deps, { json: true, acceptTerms: false })).toBe(3);
     expect(run.stdout).toHaveLength(1);
     expect(JSON.parse(run.stdout[0])).toEqual({
       status: 'terms_required',
@@ -231,7 +250,7 @@ describe('runTrialCli', () => {
           return jsonResponse(500, {});
         },
       },
-      { json: true },
+      { json: true, acceptTerms: false },
     );
     expect(code).toBe(0);
     expect(calls).toBe(0);
@@ -524,7 +543,7 @@ describe('git-tracked .env', () => {
     };
     resetStartTrialLock();
     // Exit 2, not 3: the .env check comes before the terms step.
-    expect(await runTrialCli(deps, {})).toBe(2);
+    expect(await runTrialCli(deps, { acceptTerms: false })).toBe(2);
     expect(await runTrialCli(deps, { acceptTerms: true })).toBe(2);
     expect(await runLoginCli(deps, {})).toBe(2);
     expect(fetched).toBe(0);

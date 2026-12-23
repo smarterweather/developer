@@ -176,7 +176,7 @@ function printTermsRequired(deps: CliDeps, json: boolean | undefined): number {
 
 export async function runTrialCli(
   deps: CliDeps,
-  opts: { json?: boolean; acceptTerms?: boolean } = {},
+  opts: { json?: boolean; acceptTerms: boolean },
 ): Promise<number> {
   const target = resolveCliTarget(deps);
   if (!target.ok) return fail(deps, 'trial', opts.json, 'env_path', target.message, 2);
@@ -455,20 +455,30 @@ export type ParsedCli =
   | { command: 'trial'; json: boolean; acceptTerms: boolean }
   | { command: 'login'; json: boolean }
   | { command: 'help' }
-  | { command: 'unknown'; arg: string };
+  | { command: 'unknown'; arg: string }
+  | { command: 'usage'; message: string };
 
 /**
  * Parse argv for CLI subcommands. Returns null when the process should run the
  * stdio proxy (no args, flags, or a server URL — mcp-remote's argv shape).
  * `--json` and `--accept-terms` count in any position, before the command too.
+ * `trial` takes nothing else: an argument it does not know may be a "no" to the
+ * terms (`--accept-terms false`), so it is an error and never ignored.
  */
 export function parseCliArgs(argv: readonly string[]): ParsedCli | null {
-  const filtered = argv.filter((a) => a !== '--json' && a !== '--accept-terms');
+  const isAccept = (a: string): boolean => a === '--accept-terms' || a.startsWith('--accept-terms=');
+  const [cmd, ...rest] = argv.filter((a) => a !== '--json' && !isAccept(a));
   const json = argv.includes('--json');
-  const cmd = filtered[0];
-  if (cmd === 'trial') {
-    return { command: cmd, json, acceptTerms: argv.includes('--accept-terms') };
+  const accept = argv.filter(isAccept);
+  if ((cmd === 'trial' || cmd === 'login') && rest.some((a) => a === '--help' || a === '-h')) {
+    return { command: 'help' };
   }
+  if (cmd === 'trial') {
+    const bad = accept.find((a) => a !== '--accept-terms') ?? rest[0];
+    if (bad !== undefined) return { command: 'usage', message: `trial does not take "${bad}"` };
+    return { command: cmd, json, acceptTerms: accept.length > 0 };
+  }
+  if (accept.length > 0) return { command: 'usage', message: '--accept-terms works only with trial' };
   if (cmd === 'login') return { command: cmd, json };
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') return { command: 'help' };
   if (cmd !== undefined && !cmd.startsWith('-') && !/^https?:\/\//i.test(cmd)) {

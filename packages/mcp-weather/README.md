@@ -15,6 +15,7 @@ Run one of these in your project directory:
 npx -y @smarterweather/mcp-onboarding@latest login
 
 # No account: mint a trial key you can claim into a free account later
+# (stops for the Developer Terms first and prints what to do next)
 npx -y @smarterweather/mcp-onboarding@latest trial
 ```
 

@@ -84,16 +84,19 @@ export function alreadyConfiguredHandling(a: AlreadyConfigured): string {
     : 'SMARTERWEATHER_API_KEY is already set in this process environment; not shown. Unset it to write a key to .env.';
 }
 
-/** Write a new key (fails if already set). Ensures .gitignore has .env. */
+/**
+ * Write a new key (fails if already set). .gitignore first, so a failure to
+ * write that file leaves no key behind.
+ */
 export function writeNewKey(envPath: string, key: string): SinkWritten {
-  upsertEnvKey(envPath, key);
   ensureGitignore(dirname(envPath));
+  upsertEnvKey(envPath, key);
   return { key_prefix: displayPrefix(key), env_path: envPath };
 }
 
-/** Replace the key line (or append). Ensures .gitignore has .env. */
+/** Replace the key line (or append). .gitignore first, as in writeNewKey. */
 export function writeReplacedKey(envPath: string, key: string): SinkWritten {
-  replaceEnvKey(envPath, key);
   ensureGitignore(dirname(envPath));
+  replaceEnvKey(envPath, key);
   return { key_prefix: displayPrefix(key), env_path: envPath };
 }
