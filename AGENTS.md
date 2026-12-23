@@ -38,10 +38,13 @@ Canonical machine-readable contracts:
   grant; prints a verification URL for the human, writes `.env`, prints
   only a key prefix. `login` blocks until the human approves; run it in
   the background or with a long shell timeout and relay the printed URL.
-- **No human present:**
-  `npx -y @smarterweather/mcp-onboarding@latest trial` (or stdio
-  `start_trial`) — mints a trial key into `.env`, returns a prefix +
-  claim link.
+- **No account:** `npx -y @smarterweather/mcp-onboarding@latest trial`
+  creates a trial key with no sign-up and no browser step. The key is
+  issued under the Developer Terms
+  (<https://developers.smarterweather.com/legal/terms/>). An agent shows
+  that link to the person it works for and, after they say yes, runs the
+  command with `--accept-terms`. Without the flag the command stops and
+  prints these steps. With stdio `start_trial`, pass `accept_terms: true`.
 - **Agent holds a wallet:** pay per call on the weather MCP via x402
   (USDC on Base); no account needed.
 - **Raw HTTP (curl / conformance only):** `POST /developer/keys` and

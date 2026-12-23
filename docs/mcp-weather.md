@@ -53,9 +53,16 @@ Get a key first. Run one of these in your project directory:
 # A human is present: device sign-in in the browser (free account, no card)
 npx -y @smarterweather/mcp-onboarding@latest login
 
-# No human present: mint a trial key you can claim into a free account later
+# No account: mint a trial key you can claim into a free account later
 npx -y @smarterweather/mcp-onboarding@latest trial
 ```
+
+No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a
+trial key with no sign-up and no browser step. The key is issued under the
+Developer Terms (<https://developers.smarterweather.com/legal/terms/>). An
+agent shows that link to the person it works for and, after they say yes,
+runs the command with `--accept-terms`. Without the flag the command stops
+and prints these steps.
 
 Both write `SMARTERWEATHER_API_KEY` to `./.env` (mode `0600`,
 gitignored) and print only a key prefix. The onboarding stdio

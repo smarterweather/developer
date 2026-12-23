@@ -37,7 +37,13 @@ The recommended onboarding flow is:
 
 1. Prefer the CLI with no MCP host when you can:
    - Human present: `npx -y @smarterweather/mcp-onboarding@latest login`
-   - No human: `npx -y @smarterweather/mcp-onboarding@latest trial`
+   - No account: `npx -y @smarterweather/mcp-onboarding@latest trial`
+     creates a trial key with no sign-up and no browser step. The key is
+     issued under the Developer Terms
+     (<https://developers.smarterweather.com/legal/terms/>). An agent shows
+     that link to the person it works for and, after they say yes, runs the
+     command with `--accept-terms`. Without the flag the command stops and
+     prints these steps.
    Both write `.env` and print only a key prefix.
 2. Or install the onboarding plugin / `@smarterweather/mcp-onboarding`,
    restart the client, and tell the agent "set up Smarter Weather for me."

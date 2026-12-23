@@ -19,16 +19,22 @@ const pkg = require('../package.json') as PackageJsonShape;
 
 export const DEFAULT_KEY_API_BASE = 'https://api.smarterweather.com';
 
+/** The link every message shows, so the terms accepted are the terms shown. */
+export const TERMS_URL = 'https://developers.smarterweather.com/legal/terms/';
+
 export type StartTrialOk = {
   status: 'ok';
   key_prefix: string;
   env_path: string;
+  terms_url: string;
   claim_ticket?: string;
   claim_url?: string;
+  claim_note?: string;
   claim_expires_at?: string;
   expires_at?: string;
   limits?: unknown;
   consume: string;
+  consume_mcp: string;
 };
 
 export type StartTrialAlready = AlreadyConfigured;
@@ -47,7 +53,9 @@ export type StartTrialErr = {
   detail?: string;
 };
 
-export type StartTrialResult = StartTrialOk | StartTrialAlready | StartTrialErr;
+export type StartTrialTerms = { status: 'terms_required'; terms_url: string };
+
+export type StartTrialResult = StartTrialOk | StartTrialAlready | StartTrialTerms | StartTrialErr;
 
 export type StartTrialDeps = {
   fetchImpl?: typeof fetch;
@@ -57,6 +65,8 @@ export type StartTrialDeps = {
   rootUris?: string[];
   cwd: string;
   homedir: string;
+  /** The person's own yes to the Developer Terms. Anything but true creates nothing. */
+  acceptTerms?: boolean;
 };
 
 type ChallengeBody = {
@@ -75,22 +85,7 @@ type MintOkBody = {
 
 let inFlight: Promise<StartTrialResult> | undefined;
 
-export function startTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
-  if (inFlight) return inFlight;
-  inFlight = runStartTrial(deps).finally(() => {
-    inFlight = undefined;
-  });
-  return inFlight;
-}
-
-export function resetStartTrialLock(): void {
-  inFlight = undefined;
-}
-
-export const TRIAL_CONSUME =
-  'set -a; . ./.env; set +a; curl -sS -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" \'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53\'. Do not cat .env. Restart the weather MCP with SMARTERWEATHER_API_KEY set.';
-
-async function runStartTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
+export async function startTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
   const target = resolveSinkTarget(deps);
   if (!target.ok) {
     return { status: 'error', error: 'env_path', detail: target.error };
@@ -101,6 +96,47 @@ async function runStartTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return already;
 
+  // Before the shared lock: a call with no acceptance must not join one that has it.
+  if (deps.acceptTerms !== true) return { status: 'terms_required', terms_url: TERMS_URL };
+
+  if (inFlight) return inFlight;
+  inFlight = mintTrial(deps, target.path).finally(() => {
+    inFlight = undefined;
+  });
+  return inFlight;
+}
+
+/** The stdio `start_trial` tool: the caller's `accept_terms` is the only source of acceptance. */
+export async function startTrialTool(
+  args: unknown,
+  deps: Omit<StartTrialDeps, 'acceptTerms'>,
+): Promise<StartTrialResult | (StartTrialTerms & { message: string })> {
+  const acceptTerms = (args as { accept_terms?: unknown } | null | undefined)?.accept_terms === true;
+  const result = await startTrial({ ...deps, acceptTerms });
+  if (result.status !== 'terms_required') return result;
+  return { ...result, message: termsMessage('call start_trial again with accept_terms: true') };
+}
+
+/** What to do about `terms_required`; `next` is how this caller goes on after a yes. */
+export function termsMessage(next: string): string {
+  return `No trial key was created. Show terms_url to the person you are working for and ask whether they accept the Smarter Weather Developer Terms. Do not accept for them. After they say yes, ${next}. If nobody can answer, stop and say that a person needs to accept the terms.`;
+}
+
+export function resetStartTrialLock(): void {
+  inFlight = undefined;
+}
+
+export const TRIAL_CONSUME =
+  'set -a; . ./.env; set +a; curl -sS -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" \'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53\'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.';
+
+export const TRIAL_CONSUME_MCP =
+  'set -a; . ./.env; set +a; curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $SMARTERWEATHER_API_KEY" -H \'Content-Type: application/json\' -H \'Accept: application/json, text/event-stream\' -d \'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}\'';
+
+export const TRIAL_CLAIM_NOTE =
+  'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
+
+/** Reached only from startTrial, past its acceptance check. */
+async function mintTrial(deps: StartTrialDeps, envPath: string): Promise<StartTrialResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const base = (deps.keyApiBase ?? DEFAULT_KEY_API_BASE).replace(/\/$/, '');
 
@@ -168,18 +204,21 @@ async function runStartTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
   }
 
   try {
-    const written = writeNewKey(target.path, minted.api_key);
+    const written = writeNewKey(envPath, minted.api_key);
     const result: StartTrialOk = {
       status: 'ok',
       key_prefix: written.key_prefix,
       env_path: written.env_path,
+      terms_url: TERMS_URL,
       consume: TRIAL_CONSUME,
+      consume_mcp: TRIAL_CONSUME_MCP,
     };
     if (typeof minted.claim_ticket === 'string' && minted.claim_ticket.startsWith('sw_claim_')) {
       result.claim_ticket = minted.claim_ticket;
     }
     if (typeof minted.claim_url === 'string' && minted.claim_url.includes('#ticket=')) {
       result.claim_url = minted.claim_url;
+      result.claim_note = TRIAL_CLAIM_NOTE;
     }
     if (typeof minted.claim_expires_at === 'string') result.claim_expires_at = minted.claim_expires_at;
     if (typeof minted.expires_at === 'string') result.expires_at = minted.expires_at;
@@ -187,12 +226,12 @@ async function runStartTrial(deps: StartTrialDeps): Promise<StartTrialResult> {
     return result;
   } catch (err) {
     if ((err as Error).message.includes('already set')) {
-      const again = readExistingKey(target.path);
+      const again = readExistingKey(envPath);
       return {
         status: 'already_configured',
         key_prefix: displayPrefix(again ?? minted.api_key),
         source: 'env_file',
-        env_path: target.path,
+        env_path: envPath,
       };
     }
     return {

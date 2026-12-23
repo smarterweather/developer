@@ -10,7 +10,7 @@
 // package mints or sinks over HTTPS, writes SMARTERWEATHER_API_KEY
 // to .env (mode 0600), and returns only a key prefix.
 //
-// Subcommands (no MCP host): `trial` and `login` [--json].
+// Subcommands (no MCP host): `trial` [--accept-terms] and `login`, both [--json].
 
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -20,7 +20,7 @@ import { parseCliArgs, runLoginCli, runTrialCli, USAGE } from './cli.js';
 import { ENV_FILE_VAR, KEY_VAR } from './env.js';
 import { attachJsonRpcProxy } from './proxy.js';
 import { resolveEnvPath } from './sink.js';
-import { startTrial } from './trial.js';
+import { startTrialTool } from './trial.js';
 
 const require = createRequire(import.meta.url);
 
@@ -63,7 +63,7 @@ if (cli) {
   };
   const code =
     cli.command === 'trial'
-      ? await runTrialCli(deps, { json: cli.json })
+      ? await runTrialCli(deps, { json: cli.json, acceptTerms: cli.acceptTerms })
       : await runLoginCli(deps, { json: cli.json });
   process.exit(code);
 }
@@ -87,9 +87,9 @@ proxy = attachJsonRpcProxy({
   hostOut: process.stdout,
   childIn: child.stdin!,
   childOut: child.stdout!,
-  startTrial: async () => {
+  startTrial: async (args) => {
     const envFile = process.env[ENV_FILE_VAR];
-    return startTrial({
+    return startTrialTool(args, {
       envFile,
       processEnvKey: process.env[KEY_VAR],
       keyApiBase:
