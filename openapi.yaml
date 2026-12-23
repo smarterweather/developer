@@ -5101,8 +5101,12 @@ paths:
           its bbox, in `hint`. A bbox beside an area is a `400`
           `operator_conflict` whose `suggested_call` keeps the area. A
           referenced product behind a per-key flag the key does not have
-          answers `entitlement_required` elements. Areas read in parallel;
-          a failure is answered for the lowest failing area.
+          answers `entitlement_required` elements. Areas read in parallel.
+          With `stats`, an area refused as too large for one read is its own
+          `unavailable` elements (`reason` `area_too_large`), named by their
+          `area`, while another area answers with frames. Any other
+          failure, or a sorted read's refusal, fails the whole request and
+          is answered for the lowest area that failed so.
 
         Thresholds (`where` values, `count_above`, `count_below`,
         `fraction_above`, `fraction_below` and `degree_days` arguments) are
@@ -5289,8 +5293,10 @@ paths:
 
         Standard sw-api Bearer auth and rate limits apply. Each result
         element costs credits by its product's `cost_class` on
-        `GET /v1/catalog` (`data` 1, `compute` 2 and `signal` 4). With an
-        operator word (`stats`, `where`, `windows`, `sort`, or an area,
+        `GET /v1/catalog` (`data` 1, `compute` 2 and `signal` 4); an
+        element refused for the request (outside its time range, or an area
+        too large beside one that answers, for example) costs nothing. With
+        an operator word (`stats`, `where`, `windows`, `sort`, or an area,
         inline or by reference; each region element of a sorted read
         counts), an element costs at least 2, never the two added. With
         `windows.activity`, an element costs at least 2. Variables, hours,
@@ -5422,9 +5428,10 @@ paths:
         Standard sw-api Bearer auth and rate limits apply. Each result
         element costs credits by its product's `cost_class` (`data` 1,
         `compute` 2 and `signal` 4); an element refused for the request
-        (outside its time range, for example) costs nothing. With an operator
-        word (`stats`, `where`, `windows`, `sort`, an area or a `path`),
-        an element costs at least 2, never the two added. With
+        (outside its time range, or an area too large beside one that
+        answers, for example) costs nothing. With an operator word
+        (`stats`, `where`, `windows`, `sort`, an area or a `path`), an
+        element costs at least 2, never the two added. With
         `windows.activity`, an element costs at least 2. Variables, hours,
         `step`, `view` and `limit` never change the cost. A `503` costs
         nothing.
@@ -15483,19 +15490,21 @@ components:
             `query.time_words` lists no `run`); `run_not_held`, the pinned
             `run` is older than this product holds (catalog
             `time.run_history`) or later than now. Each while another
-            selection in the request can answer. The element is not read;
-            `time_hint` (outside_time_range) and `notes` say why. When no
-            selection can, the request is a `400` with the same reason.
-            `area_too_large` (area statistics): this product's read of the
-            area was refused as holding more grid cells than one read takes,
-            while another product in the request answered with frames;
-            `notes` give the cells against `max_cells`, the refusal, its
-            hint and the coarser products serving the same variables. The
-            element has no values and is not billed. When no product
-            answers with frames, the request is a `400` `area_too_large` as
-            before; area statistics not yet available for the window (still
-            being summarised, or written before they could be verified)
-            refuse the whole request as before.
+            selection in the request can answer. The element has no values
+            and is not billed; `time_hint` (outside_time_range) and `notes`
+            say why. When no selection can, the request is a `400` with the
+            same reason.
+            `area_too_large` (area statistics): this product's read of this
+            area was refused as too large for one read, while another
+            product, or another of `area[feature_ids]`, answered with
+            frames; the element's `area` names the area refused, and `notes`
+            give the cells against `max_cells` (when that is the limit), the
+            refusal, its hint and the coarser products serving the same
+            variables. The element has no values and is not billed. When no
+            product answers with frames for any area, the request is a `400`
+            `area_too_large`; area statistics not yet available for the
+            window (still being summarised, or written before they could be
+            verified) refuse the whole request, whichever area they are for.
             `variable_not_in_run` (a forecast, first page): unlike the
             others, the element was read and the read completed, and no run
             served holds the selected variables; `notes` names them and the
