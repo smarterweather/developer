@@ -497,7 +497,7 @@ paths:
 
         Coverage is the 50 US states and DC, for every caller. Coordinates
         outside it (another country, Puerto Rico, Guam and the other
-        territories, or open water beyond about 3 nm offshore) returns
+        territories, or open water beyond about 3 nm offshore) return
         `404` with type `https://smarterweather.com/errors/outside-coverage`
         and `next_steps` (`recommended = coverage`); in
         `POST /v1/weather/batch` that row's `error.code` is
