@@ -495,18 +495,21 @@ paths:
 
         ### Coverage
 
-        Coverage is the 50 US states and DC, for every caller. A location
+        Coverage is the 50 US states and DC, for every caller. Coordinates
         outside it (another country, Puerto Rico, Guam and the other
         territories, or open water beyond about 3 nm offshore) returns
         `404` with type `https://smarterweather.com/errors/outside-coverage`
         and `next_steps` (`recommended = coverage`); in
         `POST /v1/weather/batch` that row's `error.code` is
         `outside_coverage`. Do not retry the same point. A `zip` or
-        `location` resolves to its first match inside coverage (so
-        `Carolina` is Carolina, RI, not Carolina, PR); one whose every
-        match is outside coverage returns `outside-coverage`, and one that
-        matches no US place returns `404` `not-found`, both with
-        `next_steps`. Partial-coverage scenarios inside
+        `location` resolves to the place it names inside coverage (so
+        `Carolina` is Carolina, RI, not Carolina, PR), allowing a small
+        misspelling of a large city. One that matches no US place, such as
+        a city in another country or a US territory, returns `404`
+        `not-found`, with the closest US names when there are any. One that
+        matches only a territory's weather station returns
+        `outside-coverage`. Both carry `next_steps`.
+        Partial-coverage scenarios inside
         coverage are reported via `meta.warnings[]` with a structured
         code so clients can respond programmatically. When a read from
         an upstream weather source times out or is unavailable, the
@@ -9295,7 +9298,8 @@ components:
           description: |
             Human-readable place name, usually without the state; see
             `region`. The resolved place name, else the city, else the
-            nearest city. Empty when none is known.
+            nearest city. A ZIP is named by the ZIP itself. Empty when none
+            is known.
           example: "Boston"
         region:
           type: string
