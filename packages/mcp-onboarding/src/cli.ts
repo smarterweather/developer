@@ -1,21 +1,22 @@
-// CLI subcommands: `trial` (no-human mint) and `login` (RFC 8628 device grant).
+// CLI subcommands: `trial` (no-account mint) and `login` (RFC 8628 device grant).
 // Both write SMARTERWEATHER_API_KEY to .env and print only a key prefix.
 // Access tokens / device codes / raw keys are never printed or persisted.
 
 import { basename, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { ENV_FILE_VAR } from './env.js';
+import { ENV_FILE_VAR, maskKeys } from './env.js';
 import {
   alreadyConfiguredHandling,
   checkAlreadyConfigured,
   resolveSinkTarget,
   trackedEnvError,
+  unwritableEnvError,
   writeNewKey,
   type AlreadyConfigured,
   type SinkResolveDeps,
 } from './sink.js';
-import { DEFAULT_KEY_API_BASE, startTrial, TRIAL_CONSUME } from './trial.js';
+import { DEFAULT_KEY_API_BASE, startTrial, TERMS_URL, termsMessage } from './trial.js';
 
 const require = createRequire(import.meta.url);
 
@@ -45,11 +46,33 @@ const KEY_LEAK_RE = /sw_(?:live|test)_[A-Za-z0-9_-]{20,}/;
 
 const API_KEYS_DASHBOARD = 'https://developers.smarterweather.com/dashboard/api-keys';
 
+/** Exit code when the Developer Terms are not accepted yet: nothing was created. */
+export const EXIT_TERMS_REQUIRED = 3;
+
+const ACCEPT_COMMAND = 'npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms';
+
+const TERMS_STOP = `terms_required ${TERMS_URL}
+No trial key was created. A trial key is issued under the Smarter Weather Developer Terms, and the person or organization that will use it has to accept them first.
+If you are an agent: show that link to the person you are working for and ask whether they accept. Do not accept for them.
+After they say yes, run: ${ACCEPT_COMMAND}
+If you are that person and you accept, run the same command.
+If nobody can answer, stop here and say that a person needs to accept the terms.`;
+
 export const USAGE = `Usage: npx -y @smarterweather/mcp-onboarding@latest <command> [--json]
 
 Commands:
   login   Approve in a browser (device code), then write a full key to .env
-  trial   No human: mint a trial key to .env (claim it into an account to keep it)
+  trial   No account: write a trial key to .env (claim it into an account to keep it).
+          Issued under the Developer Terms: ${TERMS_URL}
+
+Options for trial:
+  --accept-terms   The person or organization using the key has read and accepted the
+                   Developer Terms. Without it, trial stops (exit 3)
+                   and prints what to show them. Agents: pass it only after
+                   that person says yes. Unattended jobs: only the operator sets it.
+
+Exit codes: 0 done, or a key is already set. 1 failed. 2 bad usage or .env path.
+            3 the Developer Terms are not accepted yet; nothing was created.
 
 With no command, runs the stdio MCP bridge to https://mcp.developers.smarterweather.com.
 Both commands write SMARTERWEATHER_API_KEY to ./.env (or $${ENV_FILE_VAR}) with
@@ -135,9 +158,26 @@ function printAlreadyConfigured(
   return 0;
 }
 
+function printTermsRequired(deps: CliDeps, json: boolean | undefined): number {
+  if (json) {
+    out(
+      deps,
+      JSON.stringify({
+        status: 'terms_required',
+        terms_url: TERMS_URL,
+        message: termsMessage('run command'),
+        command: `${ACCEPT_COMMAND} --json`,
+      }),
+    );
+  } else {
+    out(deps, TERMS_STOP);
+  }
+  return EXIT_TERMS_REQUIRED;
+}
+
 export async function runTrialCli(
   deps: CliDeps,
-  opts: { json?: boolean } = {},
+  opts: { json?: boolean; acceptTerms: boolean },
 ): Promise<number> {
   const target = resolveCliTarget(deps);
   if (!target.ok) return fail(deps, 'trial', opts.json, 'env_path', target.message, 2);
@@ -145,12 +185,18 @@ export async function runTrialCli(
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return printAlreadyConfigured(deps, already, opts.json);
 
+  const unwritable = unwritableEnvError(target.path);
+  if (unwritable) return fail(deps, 'trial', opts.json, 'env_path', unwritable, 2);
+
   const result = await startTrial({
     ...deps,
     envFile: target.path,
     fetchImpl: deps.fetchImpl,
     keyApiBase: deps.keyApiBase,
+    acceptTerms: opts.acceptTerms,
   });
+
+  if (result.status === 'terms_required') return printTermsRequired(deps, opts.json);
 
   if (result.status === 'already_configured') {
     return printAlreadyConfigured(deps, result, opts.json);
@@ -164,21 +210,29 @@ export async function runTrialCli(
     status: 'ok',
     key_prefix: result.key_prefix,
     env_path: result.env_path,
-    consume: TRIAL_CONSUME,
+    terms_url: result.terms_url,
+    consume: result.consume,
+    consume_mcp: result.consume_mcp,
   };
   if (result.claim_url) payload.claim_url = result.claim_url;
+  if (result.claim_note) payload.claim_note = result.claim_note;
   if (result.expires_at) payload.expires_at = result.expires_at;
   if (result.claim_expires_at) payload.claim_expires_at = result.claim_expires_at;
+  if (result.warning) payload.warning = result.warning;
   assertNoLeak(payload);
 
   if (opts.json) {
     out(deps, JSON.stringify(payload));
   } else {
     out(deps, `ok ${result.key_prefix} ${result.env_path}`);
+    out(deps, `terms_accepted ${result.terms_url}`);
     if (result.claim_url) out(deps, `claim_url ${result.claim_url}`);
+    if (result.claim_note) out(deps, `claim_note ${result.claim_note}`);
     if (result.expires_at) out(deps, `expires_at ${result.expires_at}`);
     if (result.claim_expires_at) out(deps, `claim_expires_at ${result.claim_expires_at}`);
-    out(deps, `consume ${TRIAL_CONSUME}`);
+    out(deps, `consume ${result.consume}`);
+    out(deps, `consume_mcp ${result.consume_mcp}`);
+    if (result.warning) out(deps, `warning ${result.warning}`);
   }
   return 0;
 }
@@ -224,6 +278,9 @@ export async function runLoginCli(
 
   const already = checkAlreadyConfigured(deps.processEnvKey, target.path);
   if (already) return printAlreadyConfigured(deps, already, opts.json);
+
+  const unwritable = unwritableEnvError(target.path);
+  if (unwritable) return fail(deps, 'login', opts.json, 'env_path', unwritable, 2);
 
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sleep = deps.sleep ?? defaultSleep;
@@ -395,31 +452,55 @@ export async function runLoginCli(
     status: 'ok',
     key_prefix: written.key_prefix,
     env_path: written.env_path,
+    ...(written.warning ? { warning: written.warning } : {}),
   };
   assertNoLeak(payload);
 
-  if (opts.json) out(deps, JSON.stringify(payload));
-  else out(deps, `ok ${written.key_prefix} ${written.env_path}`);
+  if (opts.json) {
+    out(deps, JSON.stringify(payload));
+  } else {
+    out(deps, `ok ${written.key_prefix} ${written.env_path}`);
+    if (written.warning) out(deps, `warning ${written.warning}`);
+  }
   return 0;
 }
 
 export type ParsedCli =
-  | { command: 'trial' | 'login'; json: boolean }
+  | { command: 'trial'; json: boolean; acceptTerms: boolean }
+  | { command: 'login'; json: boolean }
   | { command: 'help' }
-  | { command: 'unknown'; arg: string };
+  | { command: 'unknown'; arg: string }
+  | { command: 'usage'; message: string; json: boolean };
 
 /**
  * Parse argv for CLI subcommands. Returns null when the process should run the
  * stdio proxy (no args, flags, or a server URL — mcp-remote's argv shape).
+ * `--json` and `--accept-terms` count in any position, before the command too.
+ * `trial` takes nothing else: an argument it does not know may be a "no" to the
+ * terms (`--accept-terms false`), so it is an error and never ignored.
  */
 export function parseCliArgs(argv: readonly string[]): ParsedCli | null {
-  const filtered = argv.filter((a) => a !== '--json');
+  const isAccept = (a: string): boolean => a === '--accept-terms' || a.startsWith('--accept-terms=');
+  const [cmd, ...rest] = argv.filter((a) => a !== '--json' && !isAccept(a));
   const json = argv.includes('--json');
-  const cmd = filtered[0];
-  if (cmd === 'trial' || cmd === 'login') return { command: cmd, json };
+  const accept = argv.filter(isAccept);
+  if ((cmd === 'trial' || cmd === 'login') && rest.some((a) => a === '--help' || a === '-h')) {
+    return { command: 'help' };
+  }
+  if (cmd === 'trial') {
+    const bad = accept.find((a) => a !== '--accept-terms') ?? rest[0];
+    if (bad !== undefined) {
+      return { command: 'usage', message: `trial does not take "${maskKeys(bad)}"`, json };
+    }
+    return { command: cmd, json, acceptTerms: accept.length > 0 };
+  }
+  if (accept.length > 0) {
+    return { command: 'usage', message: '--accept-terms works only with trial', json };
+  }
+  if (cmd === 'login') return { command: cmd, json };
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') return { command: 'help' };
   if (cmd !== undefined && !cmd.startsWith('-') && !/^https?:\/\//i.test(cmd)) {
-    return { command: 'unknown', arg: cmd };
+    return { command: 'unknown', arg: maskKeys(cmd) };
   }
   return null;
 }

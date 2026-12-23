@@ -4,6 +4,7 @@
 
 import { basename, dirname } from 'node:path';
 import {
+  assertEnvDirWritable,
   displayPrefix,
   ensureGitignore,
   isGitTracked,
@@ -21,6 +22,8 @@ export type { EnvTarget };
 export type SinkWritten = {
   key_prefix: string;
   env_path: string;
+  /** The key is saved, but .env is not in .gitignore. */
+  warning?: string;
 };
 
 /** `env_path` is set only when the key is in that file; a process-env key has no file. */
@@ -84,16 +87,41 @@ export function alreadyConfiguredHandling(a: AlreadyConfigured): string {
     : 'SMARTERWEATHER_API_KEY is already set in this process environment; not shown. Unset it to write a key to .env.';
 }
 
-/** Write a new key (fails if already set). Ensures .gitignore has .env. */
-export function writeNewKey(envPath: string, key: string): SinkWritten {
-  upsertEnvKey(envPath, key);
-  ensureGitignore(dirname(envPath));
-  return { key_prefix: displayPrefix(key), env_path: envPath };
+/** Refusal copy when a key could not be saved safely at the target; checked before any key exists. */
+export function unwritableEnvError(targetPath: string): string | undefined {
+  try {
+    readExistingKey(targetPath);
+    assertEnvDirWritable(dirname(targetPath));
+    return undefined;
+  } catch (err) {
+    return `no key was created or replaced: ${targetPath} cannot be written and kept out of git (${(err as Error).message}). Fix that, then retry. If only .gitignore is read-only, adding .env to it is enough.`;
+  }
 }
 
-/** Replace the key line (or append). Ensures .gitignore has .env. */
+/** Runs after the key is saved: a .gitignore failure is reported and never loses the key. */
+function sinkWritten(envPath: string, key: string): SinkWritten {
+  const written: SinkWritten = { key_prefix: displayPrefix(key), env_path: envPath };
+  try {
+    ensureGitignore(dirname(envPath));
+  } catch (err) {
+    written.warning = `The key is saved in ${envPath}, but .env could not be added to .gitignore (${(err as Error).message}). Add it before you commit.`;
+  }
+  return written;
+}
+
+/**
+ * Write a new key (fails if a usable one is set), then ensure .gitignore has .env.
+ * A placeholder line counts as unset everywhere else, so it is replaced here too.
+ */
+export function writeNewKey(envPath: string, key: string): SinkWritten {
+  const current = readExistingKey(envPath);
+  if (current !== undefined && !isUsableKey(current)) replaceEnvKey(envPath, key);
+  else upsertEnvKey(envPath, key);
+  return sinkWritten(envPath, key);
+}
+
+/** Replace the key line (or append), then ensure .gitignore has .env. */
 export function writeReplacedKey(envPath: string, key: string): SinkWritten {
   replaceEnvKey(envPath, key);
-  ensureGitignore(dirname(envPath));
-  return { key_prefix: displayPrefix(key), env_path: envPath };
+  return sinkWritten(envPath, key);
 }

@@ -5,9 +5,11 @@ import {
   alreadyConfiguredHandling,
   checkAlreadyConfigured,
   trackedEnvError,
+  unwritableEnvError,
   writeNewKey,
   writeReplacedKey,
 } from './sink.js';
+import { TERMS_URL } from './trial.js';
 
 export type JsonRpc = {
   jsonrpc?: string;
@@ -87,8 +89,17 @@ export function rewriteToolsList(result: unknown): unknown {
   tools.push({
     name: 'start_trial',
     description:
-      'Mint a trial API key locally, write it to .env (mode 0600), and return only a key prefix. Never prints the bearer. No-ops if SMARTERWEATHER_API_KEY is already set.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'Create a trial API key locally, write it to .env (mode 0600), and return only a key prefix. Never prints the bearer. No-ops if SMARTERWEATHER_API_KEY is already set. The Smarter Weather Developer Terms must be accepted first: call with no arguments to get the link, show it to the person you are working for, and call again with accept_terms: true only after they say yes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        accept_terms: {
+          type: 'boolean',
+          description: `true only after the person you are working for has read and accepted the Developer Terms at ${TERMS_URL}. Never set it on your own.`,
+        },
+      },
+      additionalProperties: false,
+    },
   });
   return { ...r, tools };
 }
@@ -268,6 +279,8 @@ export function attachJsonRpcProxy(opts: {
               return reply(toolResult({ ...already, handling: alreadyConfiguredHandling(already) }));
             }
           }
+          const unwritable = unwritableEnvError(target.path);
+          if (unwritable) return reply(toolError(unwritable));
         } catch (e) {
           return reply(toolError(`cannot use the .env target: ${(e as Error).message}`));
         }
@@ -375,6 +388,7 @@ async function sinkChildResult(
         obj.key_prefix = written.key_prefix;
         obj.env_path = written.env_path;
         obj.handling = 'written to .env; not shown';
+        if (written.warning) obj.warning = written.warning;
       });
     } catch (e) {
       return toolError(
@@ -426,6 +440,7 @@ async function sinkChildResult(
       obj.key_prefix = written.key_prefix;
       obj.env_path = written.env_path;
       obj.handling = 'written to .env; not shown';
+      if (written.warning) obj.warning = written.warning;
     });
   } catch (e) {
     return toolError(

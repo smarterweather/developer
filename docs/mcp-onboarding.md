@@ -33,9 +33,16 @@ in [`.cursor-plugin/marketplace.json`](https://github.com/smarterweather/develop
 # Human present — RFC 8628 device grant; blocks until approved
 npx -y @smarterweather/mcp-onboarding@latest login
 
-# No human — trial mint into ./.env
+# No account — trial mint into ./.env
 npx -y @smarterweather/mcp-onboarding@latest trial
 ```
+
+No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a
+trial key with no sign-up and no browser step. The key is issued under the
+Developer Terms (<https://developers.smarterweather.com/legal/terms/>). An
+agent shows that link to the person it works for and, after they say yes,
+runs the command with `--accept-terms`. Without the flag the command stops
+and prints these steps.
 
 Both write `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`, gitignored) and
 print only a key prefix. Use `--json` for a single whitelisted object.
@@ -91,7 +98,7 @@ Registration) and pins the loopback callback to
 | `get_plans` | none | Plan/pricing catalog with feature matrices. |
 | `get_documentation` | none | Keyword-searchable documentation index + content. |
 | `sign_up` | none | Referral-tagged Clerk signup URL. A human completes free-tier account creation in the browser. |
-| `start_trial` | none (stdio / CLI) | **Local to `@smarterweather/mcp-onboarding`.** Also available as `npx -y @smarterweather/mcp-onboarding@latest trial`. Mints a trial key over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), returns only `key_prefix`. Hosted Streamable HTTP does not mint. After `npm` upgrade, restart the MCP server. |
+| `start_trial` | none (stdio / CLI) | **Local to `@smarterweather/mcp-onboarding`.** Also available as `npx -y @smarterweather/mcp-onboarding@latest trial`. Without `accept_terms: true` it creates nothing and returns `terms_required` with the Developer Terms link. With it, mints a trial key over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), returns only `key_prefix`. Hosted Streamable HTTP does not mint. After `npm` upgrade, restart the MCP server. |
 | `create_api_key` / `list_api_keys` / `rotate_api_key` / `revoke_api_key` | OAuth | Full key lifecycle. Via the stdio bridge, `create_api_key` / `rotate_api_key` write `.env` and strip the plaintext from the tool result. Prefer CLI `login` when a human can approve a device code. |
 | `configure_mcp` | OAuth | Ready-to-paste `@smarterweather/mcp-weather` client config for your editor/agent. |
 | `get_quickstart` | OAuth | Personalized quickstart (key + first calls). |

@@ -14,7 +14,8 @@ Run one of these in your project directory:
 # A human is present: device sign-in in the browser (free account, no card)
 npx -y @smarterweather/mcp-onboarding@latest login
 
-# No human present: mint a trial key you can claim into a free account later
+# No account: mint a trial key you can claim into a free account later
+# (stops for the Developer Terms first and prints what to do next)
 npx -y @smarterweather/mcp-onboarding@latest trial
 ```
 

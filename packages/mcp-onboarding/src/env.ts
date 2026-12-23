@@ -1,5 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 
 export const KEY_VAR = 'SMARTERWEATHER_API_KEY';
@@ -9,6 +19,13 @@ const DISPLAY_PREFIX_LEN = 12;
 
 export function displayPrefix(key: string): string {
   return key.slice(0, DISPLAY_PREFIX_LEN);
+}
+
+const KEY_SHAPED_RE = /sw_(?:live|test|trial|claim|internal_[a-z0-9-]{1,32})_[A-Za-z0-9_-]{8,}/g;
+
+/** Text safe to print back to the caller: any key or claim ticket in it is cut to its prefix. */
+export function maskKeys(text: string): string {
+  return text.replace(KEY_SHAPED_RE, (k) => `${displayPrefix(k)}…`);
 }
 
 export function isGuardedCwd(cwd: string, homedir: string): boolean {
@@ -184,8 +201,7 @@ export function replaceEnvKey(filePath: string, key: string): void {
   writeAtomic(filePath, body);
 }
 
-export function ensureGitignore(dir: string): void {
-  const gi = resolve(dir, '.gitignore');
+function readGitignore(gi: string): { body: string; ignoresEnv: boolean } {
   let body = '';
   try {
     body = readFileSync(gi, 'utf8');
@@ -193,7 +209,26 @@ export function ensureGitignore(dir: string): void {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
   const lines = body.split(/\r?\n/);
-  if (lines.some((line) => line.trim() === '.env' || line.trim() === '/.env')) return;
+  return {
+    body,
+    ignoresEnv: lines.some((line) => line.trim() === '.env' || line.trim() === '/.env'),
+  };
+}
+
+/** Throws when `dir` cannot take a new .env and its .gitignore line. Writes nothing. */
+export function assertEnvDirWritable(dir: string): void {
+  let existing = resolve(dir);
+  while (!existsSync(existing)) existing = dirname(existing);
+  accessSync(existing, constants.W_OK | constants.X_OK);
+  const gi = resolve(dir, '.gitignore');
+  const { ignoresEnv } = readGitignore(gi);
+  if (!ignoresEnv && existsSync(gi)) accessSync(gi, constants.W_OK);
+}
+
+export function ensureGitignore(dir: string): void {
+  const gi = resolve(dir, '.gitignore');
+  const { body, ignoresEnv } = readGitignore(gi);
+  if (ignoresEnv) return;
   const prefix = body.length === 0 || body.endsWith('\n') ? '' : '\n';
   writeFileSync(gi, `${body}${prefix}.env\n`, { encoding: 'utf8' });
 }

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   deviceVerificationUrl,
   KEY_NAME_MAX,
@@ -10,6 +10,7 @@ import {
   parseCliArgs,
   runLoginCli,
   runTrialCli,
+  USAGE,
 } from '../src/cli.js';
 import { resetStartTrialLock } from '../src/trial.js';
 
@@ -27,9 +28,40 @@ function jsonResponse(status: number, body: unknown): Response {
 
 describe('parseCliArgs', () => {
   it('detects trial/login and --json', () => {
-    expect(parseCliArgs(['trial'])).toEqual({ command: 'trial', json: false });
+    expect(parseCliArgs(['trial'])).toEqual({
+      command: 'trial',
+      json: false,
+      acceptTerms: false,
+    });
     expect(parseCliArgs(['login', '--json'])).toEqual({ command: 'login', json: true });
     expect(parseCliArgs(['--debug'])).toBeNull();
+  });
+
+  it('reads --accept-terms before and after the command word', () => {
+    const accepted = { command: 'trial', json: false, acceptTerms: true };
+    expect(parseCliArgs(['trial', '--accept-terms'])).toEqual(accepted);
+    expect(parseCliArgs(['--accept-terms', 'trial'])).toEqual(accepted);
+    expect(parseCliArgs(['--json', '--accept-terms', 'trial'])).toEqual({ ...accepted, json: true });
+  });
+
+  it.each([
+    ['trial', '--accept-terms', 'false'],
+    ['trial', '--accept-terms', '--accept-terms=false'],
+    ['trial', '--accept-terms=true'],
+    ['--accept-terms=true', 'trial'],
+    ['trial', '--accept-term'],
+    ['trial', 'login'],
+    ['--accept-terms'],
+    ['--accept-terms', 'login'],
+    ['--accept-terms', 'https://mcp.example.com'],
+  ])('is a usage error, never acceptance or the bridge: %s %s %s', (...argv) => {
+    expect(parseCliArgs(argv.filter((a) => a !== undefined))).toMatchObject({ command: 'usage' });
+  });
+
+  it('--help after a command prints help instead of running it', () => {
+    expect(parseCliArgs(['trial', '--accept-terms', '--help'])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['trial', '-h'])).toEqual({ command: 'help' });
+    expect(parseCliArgs(['login', '--help'])).toEqual({ command: 'help' });
   });
 
   it('routes help and unknown words instead of starting the proxy', () => {
@@ -72,44 +104,140 @@ function device(): Response {
 
 const frozenNow = () => 1_000_000;
 
+const TERMS = 'https://developers.smarterweather.com/legal/terms/';
+const ACCEPT = 'npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms';
+const STOP_TEXT = `terms_required ${TERMS}
+No trial key was created. A trial key is issued under the Smarter Weather Developer Terms, and the person or organization that will use it has to accept them first.
+If you are an agent: show that link to the person you are working for and ask whether they accept. Do not accept for them.
+After they say yes, run: ${ACCEPT}
+If you are that person and you accept, run the same command.
+If nobody can answer, stop here and say that a person needs to accept the terms.`;
+const CLAIM_NOTE =
+  'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
+const readKey = (envPath: string) =>
+  String.raw`KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\(sw_.*\)$/\1/p' '${envPath}')"; `;
+const consume = (envPath: string) =>
+  `${readKey(envPath)}curl -sS -H "Authorization: Bearer $KEY" 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.`;
+const consumeMcp = (envPath: string) =>
+  `${readKey(envPath)}curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}'`;
+
+/** A trial run in an empty folder. By default any request is an error, and is counted. */
+function trialRun(fetchImpl?: typeof fetch) {
+  resetStartTrialLock();
+  const dir = mkdtempSync(join(tmpdir(), 'sw-cli-trial-'));
+  const run = { dir, stdout: [] as string[], stderr: [] as string[], requests: 0 };
+  const deps = {
+    cwd: dir,
+    homedir: '/Users/nobody',
+    stdout: (l: string) => run.stdout.push(l),
+    stderr: (l: string) => run.stderr.push(l),
+    fetchImpl: (async (input, init) => {
+      run.requests += 1;
+      if (!fetchImpl) throw new Error('no request may be sent before acceptance');
+      return fetchImpl(input, init);
+    }) as typeof fetch,
+  };
+  return { run, deps };
+}
+
+const mintOk: typeof fetch = async (input) =>
+  String(input).endsWith('/challenge')
+    ? jsonResponse(200, { challenge_token: 'sw-pow-vector-v1', difficulty_bits: 12 })
+    : jsonResponse(200, {
+        api_key: FAKE,
+        claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
+        expires_at: '2099-01-01T00:00:00Z',
+        claim_expires_at: '2099-01-08T00:00:00Z',
+      });
+
 describe('runTrialCli', () => {
-  it('mints, writes .env 0600, and never prints the key', async () => {
-    resetStartTrialLock();
-    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-trial-'));
-    const lines: string[] = [];
-    const code = await runTrialCli(
-      {
-        cwd: dir,
-        homedir: '/Users/nobody',
-        stdout: (l) => lines.push(l),
-        stderr: (l) => lines.push(`ERR:${l}`),
-        fetchImpl: async (input) => {
-          const url = String(input);
-          if (url.endsWith('/challenge')) {
-            return jsonResponse(200, { challenge_token: 'sw-pow-vector-v1', difficulty_bits: 12 });
-          }
-          if (url.endsWith('/trial')) {
-            return jsonResponse(200, {
-              api_key: FAKE,
-              claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
-              expires_at: '2099-01-01T00:00:00Z',
-            });
-          }
-          return jsonResponse(404, {});
-        },
-      },
-      { json: false },
-    );
-    expect(code).toBe(0);
-    const joined = lines.join('\n');
-    expect(KEY_LEAK_RE.test(joined)).toBe(false);
-    expect(joined).toContain(FAKE.slice(0, 12));
-    expect(joined).toContain('#ticket=');
-    expect(statSync(join(dir, '.env')).mode & 0o777).toBe(0o600);
-    expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('returns already_configured without networking', async () => {
+  it.each([
+    ['no terminal', undefined],
+    ['a terminal', true],
+  ])('without --accept-terms and with %s: stop text, exit 3, no input read', async (_name, isTTY) => {
+    const { run, deps } = trialRun();
+    const before = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { value: isTTY, configurable: true });
+    const reads = (['on', 'read', 'resume'] as const).map((m) => vi.spyOn(process.stdin, m));
+    try {
+      expect(await runTrialCli(deps, { acceptTerms: false })).toBe(3);
+      for (const read of reads) expect(read).not.toHaveBeenCalled();
+    } finally {
+      if (before) Object.defineProperty(process.stdin, 'isTTY', before);
+      else delete (process.stdin as { isTTY?: boolean }).isTTY;
+    }
+    expect(run.stdout.join('\n')).toBe(STOP_TEXT);
+    expect(run.stderr).toEqual([]);
+    expect(run.requests).toBe(0);
+    expect(existsSync(join(run.dir, '.env'))).toBe(false);
+  });
+
+  it('--json without --accept-terms: one terms_required object, exit 3', async () => {
+    const { run, deps } = trialRun();
+    expect(await runTrialCli(deps, { json: true, acceptTerms: false })).toBe(3);
+    expect(run.stdout).toHaveLength(1);
+    expect(JSON.parse(run.stdout[0])).toEqual({
+      status: 'terms_required',
+      terms_url: TERMS,
+      message:
+        'No trial key was created. Show terms_url to the person you are working for and ask whether they accept the Smarter Weather Developer Terms. Do not accept for them. After they say yes, run command. If nobody can answer, stop and say that a person needs to accept the terms.',
+      command: `${ACCEPT} --json`,
+    });
+    expect(run.stderr).toEqual([]);
+    expect(run.requests).toBe(0);
+    expect(existsSync(join(run.dir, '.env'))).toBe(false);
+  });
+
+  it('--accept-terms: writes .env 0600, prints every line, never prints the key', async () => {
+    const { run, deps } = trialRun(mintOk);
+    expect(await runTrialCli(deps, { acceptTerms: true })).toBe(0);
+    const envPath = join(run.dir, '.env');
+    expect(run.stdout).toEqual([
+      `ok ${FAKE.slice(0, 12)} ${envPath}`,
+      `terms_accepted ${TERMS}`,
+      'claim_url https://smarterweather.com/claim#ticket=sw_claim_abc',
+      `claim_note ${CLAIM_NOTE}`,
+      'expires_at 2099-01-01T00:00:00Z',
+      'claim_expires_at 2099-01-08T00:00:00Z',
+      `consume ${consume(envPath)}`,
+      `consume_mcp ${consumeMcp(envPath)}`,
+    ]);
+    expect(run.stderr).toEqual([]);
+    expect(KEY_LEAK_RE.test(run.stdout.join('\n'))).toBe(false);
+    expect(statSync(envPath).mode & 0o777).toBe(0o600);
+    expect(readFileSync(envPath, 'utf8')).toContain(FAKE);
+  });
+
+  it('--json --accept-terms: gains terms_url, claim_note and consume_mcp, never the key', async () => {
+    const { run, deps } = trialRun(mintOk);
+    expect(await runTrialCli(deps, { json: true, acceptTerms: true })).toBe(0);
+    expect(run.stdout).toHaveLength(1);
+    expect(JSON.parse(run.stdout[0])).toEqual({
+      status: 'ok',
+      key_prefix: FAKE.slice(0, 12),
+      env_path: join(run.dir, '.env'),
+      terms_url: TERMS,
+      claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
+      claim_note: CLAIM_NOTE,
+      expires_at: '2099-01-01T00:00:00Z',
+      claim_expires_at: '2099-01-08T00:00:00Z',
+      consume: consume(join(run.dir, '.env')),
+      consume_mcp: consumeMcp(join(run.dir, '.env')),
+    });
+    expect(KEY_LEAK_RE.test(run.stdout[0])).toBe(false);
+  });
+
+  it('help names the terms link, the flag and exit code 3', () => {
+    expect(USAGE).toContain(`Issued under the Developer Terms: ${TERMS}`);
+    expect(USAGE).toContain('--accept-terms   The person or organization using the key has read and accepted the');
+    expect(USAGE).toContain('3 the Developer Terms are not accepted yet; nothing was created.');
+  });
+
+  it('returns already_configured without the flag, the terms step or a request', async () => {
     resetStartTrialLock();
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-trial-'));
     let calls = 0;
@@ -125,7 +253,7 @@ describe('runTrialCli', () => {
           return jsonResponse(500, {});
         },
       },
-      { json: true },
+      { json: true, acceptTerms: false },
     );
     expect(code).toBe(0);
     expect(calls).toBe(0);
@@ -370,7 +498,6 @@ describe('runLoginCli', () => {
   it('names the keyId to revoke when the minted key cannot be written', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sw-cli-login-'));
     const blocker = join(dir, 'not-a-dir');
-    writeFileSync(blocker, '');
     const stdout: string[] = [];
     const code = await runLoginCli(
       {
@@ -385,6 +512,7 @@ describe('runLoginCli', () => {
           const url = String(input);
           if (url.includes('/device_authorization')) return device();
           if (url.includes('/oauth/token')) return jsonResponse(200, { access_token: FAKE_TOKEN });
+          writeFileSync(blocker, ''); // the path breaks after the check, once the key exists
           return jsonResponse(200, { key: FAKE, keyId: 'key_orphan' });
         },
       },
@@ -417,9 +545,77 @@ describe('git-tracked .env', () => {
       },
     };
     resetStartTrialLock();
-    expect(await runTrialCli(deps, {})).toBe(2);
+    // Exit 2, not 3: the .env check comes before the terms step.
+    expect(await runTrialCli(deps, { acceptTerms: false })).toBe(2);
+    expect(await runTrialCli(deps, { acceptTerms: true })).toBe(2);
     expect(await runLoginCli(deps, {})).toBe(2);
     expect(fetched).toBe(0);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toBe('OTHER=1\n');
   });
+});
+
+describe('.gitignore that cannot take the .env line', () => {
+  const noFetch = async (): Promise<Response> => {
+    throw new Error('must not be called');
+  };
+  const run = async (command: 'trial' | 'login', dir: string, fetchImpl: typeof fetch) => {
+    resetStartTrialLock();
+    const stdout: string[] = [];
+    const deps = {
+      cwd: dir,
+      homedir: '/Users/nobody',
+      stdout: (l: string) => stdout.push(l),
+      stderr: () => undefined,
+      sleep: async () => undefined,
+      now: frozenNow,
+      fetchImpl,
+    };
+    const code =
+      command === 'trial'
+        ? await runTrialCli(deps, { json: true, acceptTerms: true })
+        : await runLoginCli(deps, { json: true });
+    return { code, last: JSON.parse(stdout[stdout.length - 1]) };
+  };
+
+  it.each(['trial', 'login'] as const)('%s: exit 2, no request, no .env', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    mkdirSync(join(dir, '.gitignore'));
+    const { code, last } = await run(command, dir, noFetch);
+    expect(code).toBe(2);
+    expect(last).toMatchObject({ status: 'error', error: 'env_path' });
+    expect(last.detail).toMatch(/^no key was created or replaced/);
+    expect(existsSync(join(dir, '.env'))).toBe(false);
+  });
+
+  it.each(['trial', 'login'] as const)('%s: a read-only one that already lists .env is fine', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    writeFileSync(join(dir, '.gitignore'), 'node_modules\n.env\n');
+    chmodSync(join(dir, '.gitignore'), 0o444);
+    const { code, last } = await run(command, dir, createsKey(() => undefined));
+    expect(code).toBe(0);
+    expect(last).not.toHaveProperty('warning');
+  });
+
+  it.each(['trial', 'login'] as const)('%s: if it breaks after the check, the key is kept and the result says so', async (command) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-cli-gi-'));
+    const { code, last } = await run(command, dir, createsKey(() => mkdirSync(join(dir, '.gitignore'))));
+    expect(code).toBe(0);
+    expect(last.status).toBe('ok');
+    expect(last.warning).toMatch(/^The key is saved in .*, but \.env could not be added to \.gitignore/);
+    expect(KEY_LEAK_RE.test(JSON.stringify(last))).toBe(false);
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+
+  function createsKey(onCreate: () => void): typeof fetch {
+    return async (input) => {
+      const url = String(input);
+      if (url.includes('/device_authorization')) return device();
+      if (url.includes('/oauth/token')) return jsonResponse(200, { access_token: FAKE_TOKEN });
+      if (url.endsWith('/challenge')) {
+        return jsonResponse(200, { challenge_token: 'sw-pow-vector-v1', difficulty_bits: 12 });
+      }
+      onCreate();
+      return jsonResponse(200, { key: FAKE, api_key: FAKE, keyId: 'key_1' });
+    };
+  }
 });

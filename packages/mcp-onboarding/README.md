@@ -2,14 +2,18 @@
 
 stdio bridge to the [Smarter Weather developer onboarding MCP server](https://mcp.developers.smarterweather.com) — the agent-first way onto the Smarter Weather platform. Your AI coding agent can explore plans and docs, sign you up, mint API keys, configure your MCP client, and manage billing, all from inside your editor.
 
-A thin wrapper around [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) with Smarter Weather defaults. Discovery and account tools run server-side. `start_trial` is answered **locally**: the package mints over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), and returns only a 12-character `key_prefix`. Via the stdio bridge, hosted `create_api_key` / `rotate_api_key` also sink into `.env` and strip the plaintext. After upgrading the package, restart the MCP server so the new interceptor is loaded.
+Requires Node.js 22 or later.
+
+A thin wrapper around [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) with Smarter Weather defaults. Discovery and account tools run server-side. `start_trial` is answered **locally**: once called with `accept_terms: true`, the package mints over HTTPS, writes `SMARTERWEATHER_API_KEY` to `.env` (mode `0600`), and returns only a 12-character `key_prefix`. Via the stdio bridge, hosted `create_api_key` / `rotate_api_key` also sink into `.env` and strip the plaintext. After upgrading the package, restart the MCP server so the new interceptor is loaded.
 
 ## CLI (no MCP host)
 
 ```bash
 npx -y @smarterweather/mcp-onboarding@latest login   # human present (device grant)
-npx -y @smarterweather/mcp-onboarding@latest trial   # no human (trial mint)
+npx -y @smarterweather/mcp-onboarding@latest trial   # no account (trial mint)
 ```
+
+No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a trial key with no sign-up and no browser step. The key is issued under the Developer Terms (<https://developers.smarterweather.com/legal/terms/>). An agent shows that link to the person it works for and, after they say yes, runs the command with `--accept-terms`. Without the flag the command stops and prints these steps.
 
 Both write `.env` and print only a key prefix. `login` blocks until the human approves — run it in the background or with a long shell timeout and relay the printed URL. Pass `--json` for a single whitelisted object.
 

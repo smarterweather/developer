@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KEY_VAR } from '../src/env.js';
 import { attachJsonRpcProxy, rewriteToolsList } from '../src/proxy.js';
+import { resetStartTrialLock, startTrialTool } from '../src/trial.js';
 
 const FAKE = `sw_live_${'kl'.repeat(20)}`;
 const FAKE2 = `sw_live_${'mn'.repeat(20)}`;
@@ -18,9 +19,62 @@ describe('json-rpc proxy', () => {
         { name: 'get_plans', description: 'plans' },
         { name: 'start_trial', description: 'hosted mint that returns api_key' },
       ],
-    }) as { tools: { name: string; description: string }[] };
+    }) as { tools: { name: string; description: string; inputSchema: unknown }[] };
     expect(rewritten.tools.map((t) => t.name)).toEqual(['get_plans', 'start_trial']);
     expect(rewritten.tools[1].description).toMatch(/Never prints the bearer/);
+    expect(rewritten.tools[1].description).toMatch(/accept_terms: true only after they say yes/);
+    expect(rewritten.tools[1].inputSchema).toEqual({
+      type: 'object',
+      properties: {
+        accept_terms: {
+          type: 'boolean',
+          description:
+            'true only after the person you are working for has read and accepted the Developer Terms at https://developers.smarterweather.com/legal/terms/. Never set it on your own.',
+        },
+      },
+      additionalProperties: false,
+    });
+  });
+
+  it.each([
+    ['without accept_terms', undefined, 'terms_required', 0],
+    ['with accept_terms: true', { accept_terms: true }, 'ok', 2],
+  ])('stdio start_trial %s is a normal tool result', async (_name, args, status, requests) => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-proxy-trial-'));
+    const hostIn = new PassThrough();
+    const hostOut = new PassThrough();
+    let sent = 0;
+    attachJsonRpcProxy({
+      hostIn,
+      hostOut,
+      childIn: new PassThrough(),
+      childOut: new PassThrough(),
+      startTrial: (a) =>
+        startTrialTool(a, {
+          cwd: dir,
+          homedir: '/Users/nobody',
+          fetchImpl: async (input) => {
+            sent += 1;
+            return Response.json(
+              String(input).endsWith('/challenge')
+                ? { challenge_token: 'sw-pow-vector-v1', difficulty_bits: 12 }
+                : { api_key: FAKE },
+            );
+          },
+        }),
+    });
+    const outP = nextLine(hostOut);
+    hostIn.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'start_trial', arguments: args } })}\n`,
+    );
+    const line = await outP;
+    const { result } = JSON.parse(line);
+    expect(result.structuredContent.status).toBe(status);
+    expect(result).not.toHaveProperty('isError');
+    expect(sent).toBe(requests);
+    expect(existsSync(join(dir, '.env'))).toBe(status === 'ok');
+    expect(KEY_LEAK_RE.test(line)).toBe(false);
   });
 
   it('answers start_trial locally and does not forward it', async () => {
@@ -421,6 +475,53 @@ describe('json-rpc proxy', () => {
       expect(msg.result.structuredContent.error).toMatch(/tracked by git/);
     }
     expect(childSaw.join('')).toBe('');
+  });
+
+  it.each(['create_api_key', 'rotate_api_key'])(
+    '%s is not forwarded when the key could not be saved',
+    async (name) => {
+      const badGitignore = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+      mkdirSync(join(badGitignore, '.gitignore'));
+      const badEnv = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+      mkdirSync(join(badEnv, '.env'));
+      for (const dir of [badGitignore, badEnv]) {
+        const { hostIn, hostOut, childSaw } = wire(join(dir, '.env'));
+        const outP = nextLine(hostOut);
+        hostIn.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name, arguments: {} } })}\n`,
+        );
+        const { result } = JSON.parse(await outP);
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent.error).toMatch(/no key was created or replaced|cannot use the \.env target/);
+        expect(childSaw.join('')).toBe('');
+      }
+    },
+  );
+
+  it.each([
+    ['create_api_key', { key: FAKE2, keyId: 'key_2' }],
+    [
+      'rotate_api_key',
+      { newKey: { key: FAKE2, keyId: 'key_2' }, oldKey: { keyId: 'key_1', keyPrefix: FAKE.slice(0, 12) } },
+    ],
+  ])('%s keeps the key and says so when .gitignore breaks after the check', async (name, structuredContent) => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-proxy-gi-'));
+    const envPath = join(dir, '.env');
+    if (name === 'rotate_api_key') writeFileSync(envPath, `${KEY_VAR}=${FAKE}\n`);
+    const { hostIn, hostOut, childOut, childSaw } = wire(envPath);
+    hostIn.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name, arguments: {} } })}\n`,
+    );
+    await vi.waitFor(() => expect(childSaw.join('')).toContain(name));
+    mkdirSync(join(dir, '.gitignore'));
+    const outP = nextLine(hostOut);
+    childOut.write(`${JSON.stringify({ jsonrpc: '2.0', id: 42, result: { structuredContent } })}\n`);
+    const line = await outP;
+    const { result } = JSON.parse(line);
+    expect(result).not.toHaveProperty('isError');
+    expect(result.structuredContent.warning).toMatch(/^The key is saved in .*, but \.env could not be added/);
+    expect(KEY_LEAK_RE.test(line)).toBe(false);
+    expect(readFileSync(envPath, 'utf8')).toBe(`${KEY_VAR}=${FAKE2}\n`);
   });
 
   it('passes a JSON-RPC error for a sink call through and forgets the id', async () => {

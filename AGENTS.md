@@ -38,10 +38,14 @@ Canonical machine-readable contracts:
   grant; prints a verification URL for the human, writes `.env`, prints
   only a key prefix. `login` blocks until the human approves; run it in
   the background or with a long shell timeout and relay the printed URL.
-- **No human present:**
-  `npx -y @smarterweather/mcp-onboarding@latest trial` (or stdio
-  `start_trial`) — mints a trial key into `.env`, returns a prefix +
-  claim link.
+- **No account:** `npx -y @smarterweather/mcp-onboarding@latest trial`
+  creates a trial key with no sign-up and no browser step. The key is
+  issued under the Developer Terms
+  (<https://developers.smarterweather.com/legal/terms/>). An agent shows
+  that link to the person it works for and, after they say yes, runs the
+  command with `--accept-terms`. Without the flag the command stops and
+  prints these steps. With stdio `start_trial`, pass `accept_terms: true`.
+  Both write the key to `.env` and return a prefix + claim link.
 - **Agent holds a wallet:** pay per call on the weather MCP via x402
   (USDC on Base); no account needed.
 - **Raw HTTP (curl / conformance only):** `POST /developer/keys` and
@@ -58,9 +62,11 @@ Canonical machine-readable contracts:
    a Clerk signup URL; a human completes account creation in the browser
    (no credit card for the free tier).
 3. Complete Clerk OAuth when the host prompts.
-4. Prefer stdio `start_trial` / CLI `trial` (writes `.env`, never prints
-   the bearer). Via the stdio bridge, hosted `create_api_key` /
-   `rotate_api_key` also sink into `.env` and strip the plaintext.
+4. Prefer stdio `start_trial` with `accept_terms: true` / CLI
+   `trial --accept-terms`, once the person has accepted the Developer
+   Terms (writes `.env`, never prints the bearer). Via the stdio bridge,
+   hosted `create_api_key` / `rotate_api_key` also sink into `.env` and
+   strip the plaintext.
 5. Use the key against the weather MCP or REST API (`mcp-weather` reads
    `.env` automatically), then remove the onboarding server from the
    client config (it is one-shot).

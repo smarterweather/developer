@@ -1,9 +1,17 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { solvePow } from '../src/pow.js';
-import { resetStartTrialLock, startTrial } from '../src/trial.js';
+import {
+  resetStartTrialLock,
+  startTrial,
+  startTrialTool,
+  TERMS_URL,
+  trialConsume,
+  trialConsumeMcp,
+} from '../src/trial.js';
 
 const FAKE = `sw_live_${'cd'.repeat(20)}`;
 const TOKEN = 'sw-pow-vector-v1';
@@ -26,6 +34,7 @@ describe('startTrial', () => {
       cwd: dir,
       homedir: '/Users/nobody',
       envFile: envPath,
+      acceptTerms: true,
       fetchImpl: async (input) => {
         const url = String(input);
         calls.push(url);
@@ -49,7 +58,7 @@ describe('startTrial', () => {
       expect(result.env_path).toBe(envPath);
       expect(result.claim_ticket).toBe('sw_claim_testticket'); // log-scrubber-allow (fake fixture)
       expect(result.claim_url).toBeUndefined();
-      expect(result.consume).toContain('set -a');
+      expect(result.consume).toContain(`'${envPath}'`);
       const dumped = JSON.stringify(result);
       expect(dumped.includes(FAKE)).toBe(false);
       expect(dumped.includes('#key=')).toBe(false);
@@ -66,6 +75,7 @@ describe('startTrial', () => {
       cwd: dir,
       homedir: '/Users/nobody',
       processEnvKey: FAKE,
+      acceptTerms: false,
       fetchImpl: async () => {
         minted += 1;
         return jsonResponse(500, {});
@@ -93,12 +103,28 @@ describe('startTrial', () => {
       return jsonResponse(200, { api_key: FAKE });
     };
     const [ra, rb] = await Promise.all([
-      startTrial({ cwd: dir, homedir: '/Users/nobody', fetchImpl }),
-      startTrial({ cwd: dir, homedir: '/Users/nobody', fetchImpl }),
+      startTrial({ cwd: dir, homedir: '/Users/nobody', acceptTerms: true, fetchImpl }),
+      startTrial({ cwd: dir, homedir: '/Users/nobody', acceptTerms: true, fetchImpl }),
     ]);
     expect(ra.status).toBe('ok');
     expect(rb.status).toBe('ok');
     expect(mints).toBe(1);
+  });
+
+  it('does not let a call without acceptance join a mint in flight', async () => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-trial-'));
+    const fetchImpl: typeof fetch = async (input) =>
+      String(input).endsWith('/challenge')
+        ? jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS })
+        : jsonResponse(200, { api_key: FAKE });
+    const deps = { cwd: dir, homedir: '/Users/nobody', fetchImpl };
+    const [accepted, bare] = await Promise.all([
+      startTrial({ ...deps, acceptTerms: true }),
+      startTrial({ ...deps, acceptTerms: false }),
+    ]);
+    expect(accepted.status).toBe('ok');
+    expect(bare).toEqual({ status: 'terms_required', terms_url: TERMS_URL });
   });
 
   it('maps a 404 challenge to trial_unavailable', async () => {
@@ -107,13 +133,150 @@ describe('startTrial', () => {
     const result = await startTrial({
       cwd: dir,
       homedir: '/Users/nobody',
+      acceptTerms: true,
       fetchImpl: async () => jsonResponse(404, {}),
     });
     expect(result.status).toBe('error');
     if (result.status === 'error') expect(result.error).toBe('trial_unavailable');
   });
 
+  it('sends no request when .gitignore cannot take the .env line', async () => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-trial-'));
+    mkdirSync(join(dir, '.gitignore'));
+    const result = await startTrialTool(
+      { accept_terms: true },
+      {
+        cwd: dir,
+        homedir: '/Users/nobody',
+        fetchImpl: async () => {
+          throw new Error('must not be called');
+        },
+      },
+    );
+    expect(result).toMatchObject({ status: 'error', error: 'env_path' });
+    expect((result as { detail: string }).detail).toMatch(/^no key was created or replaced/);
+    expect(existsSync(join(dir, '.env'))).toBe(false);
+  });
+
+  it.each([undefined, false])(
+    'stops for the terms before any request when acceptTerms is %s',
+    async (acceptTerms) => {
+      resetStartTrialLock();
+      const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-trial-'));
+      let requests = 0;
+      const result = await startTrial({
+        cwd: dir,
+        homedir: '/Users/nobody',
+        acceptTerms: acceptTerms as boolean,
+        fetchImpl: async () => {
+          requests += 1;
+          throw new Error('no request may be sent before acceptance');
+        },
+      });
+      expect(result).toEqual({
+        status: 'terms_required',
+        terms_url: 'https://developers.smarterweather.com/legal/terms/',
+      });
+      expect(requests).toBe(0);
+      expect(existsSync(join(dir, '.env'))).toBe(false);
+    },
+  );
+
   it('uses the shared PoW vector against the challenge token', () => {
     expect(solvePow(TOKEN, BITS)).toBe('10961');
+  });
+});
+
+describe('startTrialTool', () => {
+  it.each([undefined, null, {}, { accept_terms: false }, { accept_terms: 'true' }, { accept_terms: 1 }])(
+    'returns terms_required with no request for arguments %j',
+    async (args) => {
+      resetStartTrialLock();
+      const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-tool-'));
+      let requests = 0;
+      const result = await startTrialTool(args, {
+        cwd: dir,
+        homedir: '/Users/nobody',
+        fetchImpl: async () => {
+          requests += 1;
+          throw new Error('no request may be sent before acceptance');
+        },
+      });
+      expect(result).toEqual({
+        status: 'terms_required',
+        terms_url: 'https://developers.smarterweather.com/legal/terms/',
+        message:
+          'No trial key was created. Show terms_url to the person you are working for and ask whether they accept the Smarter Weather Developer Terms. Do not accept for them. After they say yes, call start_trial again with accept_terms: true. If nobody can answer, stop and say that a person needs to accept the terms.',
+      });
+      expect(requests).toBe(0);
+      expect(existsSync(join(dir, '.env'))).toBe(false);
+    },
+  );
+
+  it('creates the key with accept_terms: true and never returns the bearer', async () => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-tool-'));
+    let mintBody: unknown;
+    const result = await startTrialTool(
+      { accept_terms: true },
+      {
+        cwd: dir,
+        homedir: '/Users/nobody',
+        fetchImpl: async (input, init) => {
+          if (String(input).endsWith('/challenge')) {
+            return jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS });
+          }
+          mintBody = JSON.parse(String(init?.body));
+          return jsonResponse(200, { api_key: FAKE });
+        },
+      },
+    );
+    expect(mintBody).toMatchObject({ accept_terms: true });
+    expect(result).toMatchObject({ status: 'ok', terms_url: TERMS_URL });
+    expect(result).not.toHaveProperty('claim_note');
+    expect(JSON.stringify(result).includes(FAKE)).toBe(false);
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+});
+
+describe('consume lines', () => {
+  const shells = ['bash', 'zsh', 'sh', 'dash'].filter(
+    (sh) => spawnSync(sh, ['-c', 'exit 0']).status === 0,
+  );
+
+  it.each(shells)('send the key from the written path in %s and never print it', (shell) => {
+    const root = mkdtempSync(join(tmpdir(), 'sw-consume-'));
+    const dir = join(root, "it's a folder");
+    mkdirSync(dir);
+    const envPath = join(dir, 'my.env');
+    // Sourcing this file would fail or run a command; an empty key line comes first.
+    writeFileSync(
+      envPath,
+      `GREETING=it's fine\nX=$(touch "${root}/ran")\nSMARTERWEATHER_API_KEY=\nSMARTERWEATHER_API_KEY=${FAKE}\n`,
+    );
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'curl'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CURL_ARGS"\n', { mode: 0o755 });
+
+    for (const [line, url] of [
+      [trialConsume(envPath).split('. Do not cat')[0], 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'],
+      [trialConsumeMcp(envPath), 'https://mcp.smarterweather.com/'],
+    ]) {
+      const args = join(root, 'args');
+      writeFileSync(args, '');
+      const run = spawnSync(shell, ['-c', line], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { PATH: `${bin}:${process.env.PATH}`, CURL_ARGS: args },
+      });
+      expect(run.status).toBe(0);
+      const sent = readFileSync(args, 'utf8').split('\n');
+      expect(sent).toContain(`Authorization: Bearer ${FAKE}`);
+      expect(sent).toContain(url);
+      expect(run.stdout + run.stderr).toBe('');
+      expect(line).not.toContain(FAKE);
+    }
+    expect(existsSync(join(root, 'ran'))).toBe(false);
   });
 });

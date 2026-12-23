@@ -11,8 +11,13 @@ the 401 is an RFC 9457 problem whose `next_steps` member names where to get a
 key (`recommended` first). Human present: run
 `npx -y @smarterweather/mcp-onboarding@latest login` (device grant; writes
 `SMARTERWEATHER_API_KEY` to ./.env at mode 0600 and prints only a key prefix).
-No human: `npx -y @smarterweather/mcp-onboarding@latest trial` (or stdio
-`start_trial`). Never echo the key into chat or a commit. Agents with a
+No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a
+trial key with no sign-up and no browser step. The key is issued under the
+Developer Terms (https://developers.smarterweather.com/legal/terms/). An agent
+shows that link to the person it works for and, after they say yes, runs the
+command with `--accept-terms`. Without the flag the command stops and prints
+these steps. With stdio `start_trial`, pass `accept_terms: true`.
+Never echo the key into chat or a commit. Agents with a
 wallet can pay per call on the weather MCP via x402 instead. If the client
 speaks MCP, connect anonymously to https://mcp.developers.smarterweather.com
 (Streamable HTTP) for get_plans / sign_up; account-scoped tools unlock after
