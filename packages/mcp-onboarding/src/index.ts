@@ -54,7 +54,9 @@ if (cli?.command === 'unknown') {
 }
 if (cli?.command === 'usage') {
   // eslint-disable-next-line no-console
-  console.error(`@smarterweather/mcp-onboarding: ${cli.message}\n\n${USAGE}`);
+  if (cli.json) console.log(JSON.stringify({ status: 'error', error: 'usage', detail: cli.message }));
+  // eslint-disable-next-line no-console
+  else console.error(`@smarterweather/mcp-onboarding: ${cli.message}\n\n${USAGE}`);
   process.exit(2);
 }
 if (cli) {

@@ -5,7 +5,7 @@
 import { basename, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { ENV_FILE_VAR } from './env.js';
+import { ENV_FILE_VAR, maskKeys } from './env.js';
 import {
   alreadyConfiguredHandling,
   checkAlreadyConfigured,
@@ -456,7 +456,7 @@ export type ParsedCli =
   | { command: 'login'; json: boolean }
   | { command: 'help' }
   | { command: 'unknown'; arg: string }
-  | { command: 'usage'; message: string };
+  | { command: 'usage'; message: string; json: boolean };
 
 /**
  * Parse argv for CLI subcommands. Returns null when the process should run the
@@ -475,14 +475,18 @@ export function parseCliArgs(argv: readonly string[]): ParsedCli | null {
   }
   if (cmd === 'trial') {
     const bad = accept.find((a) => a !== '--accept-terms') ?? rest[0];
-    if (bad !== undefined) return { command: 'usage', message: `trial does not take "${bad}"` };
+    if (bad !== undefined) {
+      return { command: 'usage', message: `trial does not take "${maskKeys(bad)}"`, json };
+    }
     return { command: cmd, json, acceptTerms: accept.length > 0 };
   }
-  if (accept.length > 0) return { command: 'usage', message: '--accept-terms works only with trial' };
+  if (accept.length > 0) {
+    return { command: 'usage', message: '--accept-terms works only with trial', json };
+  }
   if (cmd === 'login') return { command: cmd, json };
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') return { command: 'help' };
   if (cmd !== undefined && !cmd.startsWith('-') && !/^https?:\/\//i.test(cmd)) {
-    return { command: 'unknown', arg: cmd };
+    return { command: 'unknown', arg: maskKeys(cmd) };
   }
   return null;
 }

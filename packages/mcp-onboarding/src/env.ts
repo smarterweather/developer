@@ -11,6 +11,13 @@ export function displayPrefix(key: string): string {
   return key.slice(0, DISPLAY_PREFIX_LEN);
 }
 
+const KEY_SHAPED_RE = /sw_(?:live|test|trial|claim|internal_[a-z0-9-]{1,32})_[A-Za-z0-9_-]{8,}/g;
+
+/** Text safe to print back to the caller: any key or claim ticket in it is cut to its prefix. */
+export function maskKeys(text: string): string {
+  return text.replace(KEY_SHAPED_RE, (k) => `${displayPrefix(k)}…`);
+}
+
 export function isGuardedCwd(cwd: string, homedir: string): boolean {
   return resolve(cwd) === resolve('/') || resolve(cwd) === resolve(homedir);
 }

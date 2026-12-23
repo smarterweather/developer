@@ -59,16 +59,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function runCli(...args: string[]): Promise<{ code: unknown; output: string }> {
+async function runCli(...args: string[]): Promise<{ code: unknown; output: string; stdout: string }> {
   process.argv = ['node', 'index.js', ...args];
-  let output = '';
-  const collect = (chunk: unknown): boolean => {
-    output += `${String(chunk)}\n`;
+  let stdout = '';
+  let stderr = '';
+  const toStdout = (chunk: unknown): boolean => {
+    stdout += `${String(chunk)}\n`;
     return true;
   };
-  vi.spyOn(process.stdout, 'write').mockImplementation(collect);
-  vi.spyOn(console, 'log').mockImplementation(collect);
-  vi.spyOn(console, 'error').mockImplementation(collect);
+  vi.spyOn(process.stdout, 'write').mockImplementation(toStdout);
+  vi.spyOn(console, 'log').mockImplementation(toStdout);
+  vi.spyOn(console, 'error').mockImplementation((chunk) => {
+    stderr += `${String(chunk)}\n`;
+  });
   vi.spyOn(process, 'exit').mockImplementation((code) => {
     throw new Exit(code);
   });
@@ -79,7 +82,7 @@ async function runCli(...args: string[]): Promise<{ code: unknown; output: strin
       throw e;
     },
   );
-  return { code, output };
+  return { code, output: stdout + stderr, stdout };
 }
 
 describe('entry point: trial', () => {
@@ -102,6 +105,36 @@ describe('entry point: trial', () => {
     expect(requests).toBe(0);
     expect(spawn).not.toHaveBeenCalled();
     expect(existsSync(envFile)).toBe(false);
+  });
+});
+
+describe('entry point: usage errors', () => {
+  const TICKET = ['sw', 'claim', 'st'.repeat(12)].join('_');
+
+  it.each([
+    ['trial', FAKE],
+    ['trial', '--json', FAKE],
+    ['trial', `--accept-terms=${FAKE}`],
+    ['trial', `https://example.com/claim#ticket=${TICKET}`],
+    [FAKE],
+    [`KEY=${FAKE}`, 'trial'],
+  ])('never prints a key back: case %#', async (...args) => {
+    const { code, output } = await runCli(...args);
+    expect(code).toBe(2);
+    expect(output).toContain('…');
+    expect(output).not.toContain(FAKE);
+    expect(output).not.toContain(TICKET);
+    expect(requests).toBe(0);
+  });
+
+  it.each([
+    [['trial', '--json', '--accept-terms', 'false'], 'trial does not take "false"'],
+    [['--accept-terms', '--json'], '--accept-terms works only with trial'],
+  ])('with --json prints one error object on stdout: %j', async (args, detail) => {
+    const { code, output, stdout } = await runCli(...args);
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toEqual({ status: 'error', error: 'usage', detail });
+    expect(output).toBe(stdout);
   });
 });
 
