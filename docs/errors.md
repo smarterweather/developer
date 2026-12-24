@@ -67,7 +67,7 @@ Retry-After: 1
     "recommended": "upgrade",
     "upgrade": {
       "href": "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api",
-      "description": "Raise your rate limit and quota by upgrading the plan on this key's account."
+      "description": "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
     },
     "errors": {
       "href": "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api"
