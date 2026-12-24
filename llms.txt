@@ -17,7 +17,10 @@ Developer Terms (https://developers.smarterweather.com/legal/terms/). An agent
 shows that link to the person it works for and, after they say yes, runs the
 command with `--accept-terms`. Without the flag the command stops and prints
 these steps. With stdio `start_trial`, pass `accept_terms: true`.
-Never echo the key into chat or a commit. Agents with a
+Never echo the key into chat or a commit. If a person is present, offer to add
+the weather MCP to their client. Tell them first that the setup reads the key
+from this project's `.env`. You don't need to open the file. Their client may
+need a restart to load the tools. Agents with a
 wallet can pay per call on the weather MCP via x402 instead. If the client
 speaks MCP, connect anonymously to https://mcp.developers.smarterweather.com
 (Streamable HTTP) for get_plans / sign_up; account-scoped tools unlock after
