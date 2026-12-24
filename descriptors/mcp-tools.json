@@ -3029,7 +3029,7 @@
           },
           "units": {
             "default": "imperial",
-            "description": "Map legend and sounding: imperial (default, °F) or metric (°C); keys end in their unit.",
+            "description": "Temperature legends, sounding fields: imperial (default) or metric. Sounding charts: °C.",
             "type": "string",
             "enum": [
               "imperial",
