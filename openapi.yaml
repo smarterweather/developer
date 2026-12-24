@@ -202,21 +202,28 @@ paths:
       summary: Platform data-freshness status.
       description: |
         Returns the current data-freshness status of the weather platform:
-        an overall state, per-source states, open incidents, and any active
-        provider advisories.
+        an overall state, per-source states with any open incident, the state
+        of each platform service, and active advisories.
 
         Every source is continuously evaluated against its expected
         publication cadence across the ingestion, processing, and serving
         stages. States:
 
-        - `ok` — data is flowing within its expected cadence.
-        - `degraded` — data is staler than expected but below outage
-          thresholds.
+        - `ok` — data is flowing within its expected cadence, or we have
+          had no signal from the source yet.
+        - `degraded` — data is staler than expected, or we could not check
+          for new data, but it is below outage thresholds.
         - `outage` — data has been stale long enough to be considered an
-          outage. The `incident.cause` field attributes it (e.g.
-          `provider_outage` vs `processing_delay`).
-        - `no_signal` — the monitor has no signal for this source
-          (instrumentation gap, not necessarily a data gap).
+          outage. The open incident's `incident.cause` attributes it
+          (e.g. `provider_outage` vs `processing_delay`). When the source
+          combines several feeds, that is the cause for one of them.
+        - `no_signal` — the service's health could not be read (a
+          monitoring gap, not necessarily a fault). Only a `services[]` row
+          can have it.
+
+        `overall` covers the listed `sources` only, and not every dataset
+        is listed. A fault in one of our services shows on its `services[]`
+        row.
 
         The document regenerates about every 5 minutes; responses carry
         `Cache-Control: public, max-age=60`. This endpoint does **not**
@@ -8385,89 +8392,224 @@ components:
           description: When this document was generated (UTC).
         overall:
           type: string
-          enum: [ok, degraded, outage, no_signal]
+          enum: [ok, degraded, outage]
           description: |
-            Worst state across customer-facing sources. `ok` means all
-            customer-facing weather data is flowing within its expected
-            cadence.
+            Worst `state` in `sources`. `ok` means that no source listed
+            there is known to be behind. It says nothing about a dataset
+            that is not listed. `services` are not counted.
         sources:
           type: array
-          description: Per-source freshness states.
+          description: Per-source freshness states. Not every dataset is listed.
           items:
             $ref: '#/components/schemas/PlatformStatusSource'
+        services:
+          type: array
+          description: State of each Smarter Weather service, such as the REST API.
+          items:
+            $ref: '#/components/schemas/PlatformStatusService'
         advisories:
           type: array
           description: |
-            Active advisories relayed from upstream data providers (e.g.
-            NOAA/NWS service notices) that may explain or foreshadow data
-            gaps.
+            Notices that may explain or foreshadow data gaps: our own, and
+            those relayed from upstream data providers (e.g. NOAA/NWS
+            service notices). A notice of ours stays listed for up to 24
+            hours after it is resolved.
           items:
             $ref: '#/components/schemas/PlatformStatusAdvisory'
 
     PlatformStatusSource:
       type: object
-      required: [source_id, name, provider_id, state, severity]
+      required: [id, name, provider_id, state]
       properties:
-        source_id:
+        id:
           type: string
           description: Stable source identifier.
-          example: goes
+          example: satellite-lightning
         name:
           type: string
           description: Human-readable source name.
-          example: GOES ABI Satellite Imagery
+          example: Satellite & Lightning
+        state:
+          type: string
+          enum: [ok, degraded, outage]
+          description: |
+            Whether the source is late. A source we have had no signal from
+            yet is also `ok`.
+        state_word:
+          type: string
+          enum: [operational, delayed, outage, standby]
+          description: |
+            The state as a word to show people: `operational` for `ok`,
+            `delayed` for `degraded`. `standby` is an `ok` source that
+            publishes only when there is something to report, and is quiet
+            now.
+        cause_detail:
+          type: [string, "null"]
+          enum: [arrivals_stopped, content_unchanged, processing_late, serving_late, null]
+          description: |
+            Why the source is not `ok`: new data stopped reaching us
+            (`arrivals_stopped`), files arrive but the data in them is not
+            new (`content_unchanged`), or our processing (`processing_late`)
+            or serving (`serving_late`) is behind. `arrivals_stopped`
+            usually means that the provider stopped publishing, but it can
+            also mean that our own check for new data has stopped. Null when
+            the source is `ok` or the reason is not known.
+        category:
+          type: [string, "null"]
+          description: The kind of data, for grouping sources.
+          example: Satellite
+        surfaces:
+          type: array
+          description: The Smarter Weather products that use this source.
+          items:
+            type: string
+          example: [ios, web, rest, mcp]
         provider_id:
           type: string
           description: Upstream data provider identifier.
           example: noaa
+        data_time:
+          type: [integer, "null"]
+          description: |
+            Time of the newest data we have from this source, in Unix epoch
+            seconds (UTC): the run time for a model forecast. For a source
+            that combines several feeds or products, it is the time of one
+            of them, and another may be further behind. Use `state`, not
+            this time, to tell whether the source is late. Null when it is
+            not known.
+          example: 1798077300
+        last_arrival_at:
+          type: [integer, "null"]
+          description: |
+            When data from this source last arrived, in Unix epoch seconds
+            (UTC). For a source that combines several feeds, it is the time
+            of one of them, and another may be further behind. Use `state`,
+            not this time, to tell whether the source is late. Null when it
+            is not known.
+          example: 1798077480
+        incident:
+          type: object
+          description: |
+            The open incident. Absent while `state` is `ok`. It can also be
+            absent while `state` is not `ok`: a new fault usually has no
+            incident for about its first 10 minutes.
+          properties:
+            id:
+              type: string
+              description: Stable incident identifier.
+              example: satellite-lightning-1798070400
+            cause:
+              type: string
+              enum: [provider_outage, processing_delay, serving_delay, presumed_no_data, no_signal]
+              description: |
+                Root-cause attribution: `provider_outage` (new data stopped
+                reaching us, usually because the provider stopped
+                publishing, or because our own check for new data has
+                stopped), `processing_delay` (data arrived but is late in
+                our processing), `serving_delay` (data is processed but late
+                to be served),
+                `presumed_no_data` (we have seen no data for so long that we
+                treat it as an outage), or `no_signal` (the monitor cannot
+                tell which stage is at fault).
+              example: provider_outage
+            cause_detail:
+              type: [string, "null"]
+              enum: [arrivals_stopped, content_unchanged, processing_late, serving_late, null]
+              description: |
+                Why the incident is open. It takes the same values as the
+                source's `cause_detail`, and can differ from it when the
+                source combines several feeds.
+            since:
+              type: integer
+              description: When the incident began, in Unix epoch seconds (UTC).
+              example: 1798070400
+
+    PlatformStatusService:
+      type: object
+      required: [id, name, state]
+      properties:
+        id:
+          type: string
+          description: Stable service identifier.
+          example: weather-api
+        name:
+          type: string
+          description: Human-readable service name.
+          example: Weather API
+        surfaces:
+          type: array
+          description: The Smarter Weather products this service is part of.
+          items:
+            type: string
+          example: [rest]
         state:
           type: string
           enum: [ok, degraded, outage, no_signal]
-        severity:
-          type: string
-          enum: [customer_facing, internal]
           description: |
-            Whether staleness of this source is visible to end customers
-            (`customer_facing`) or only affects Smarter Weather's own
-            products (`internal`).
-        incident:
-          type: object
-          description: Present when state is not `ok` and an incident is open.
-          properties:
-            cause:
-              type: string
-              description: |
-                Root-cause attribution, e.g. `provider_outage` (upstream
-                stopped publishing), `processing_delay` (data arrived but
-                is stuck in the pipeline), `serving_delay`, or
-                `poller_stale` (our polling stopped; provider state
-                unknown).
-              example: provider_outage
-            since:
-              type: string
-              format: date-time
-              description: When the incident opened (UTC).
-            status:
-              type: string
-              description: Incident lifecycle status (e.g. open, recovering).
+            Health of the service and of the services it depends on, from
+            our own monitoring. It is not about the data. `ok`: we see no
+            fault, but not every part is monitored. `degraded`: some
+            requests are failing. `outage`: all or part of it is down.
+            `no_signal`: its health could not be read.
+        state_word:
+          type: string
+          enum: [operational, delayed, outage]
+          description: |
+            The state as a word to show people. Absent when `state` is
+            `no_signal`.
+        description:
+          type: [string, "null"]
+          description: What the service is, in a few words.
+          example: REST, api.smarterweather.com
 
     PlatformStatusAdvisory:
       type: object
       properties:
         title:
           type: string
-          description: Advisory headline from the provider.
+          description: Advisory headline.
+        kind:
+          type: string
+          enum: [operator, provider]
+          description: |
+            `operator` for a notice from Smarter Weather, `provider` for one
+            relayed from an upstream data provider.
+        summary:
+          type: string
+          description: |
+            The advisory's text, or an excerpt. On our own notices it is the
+            original text, without later updates. Absent when there is none.
         provider_id:
           type: string
+          description: Who published the advisory.
           example: noaa
+        source_slug:
+          type: string
+          description: |
+            The `id` of the `sources` row the advisory is about. Absent when
+            it is not about one of them.
+          example: satellite-lightning
         url:
-          type: string
-          format: uri
-          description: Link to the provider's advisory.
+          type: [string, "null"]
+          description: Link to more about the advisory. Null when there is none.
         published_at:
+          type: [string, "null"]
+          description: |
+            When the advisory was published. Normally an RFC 3339 time with
+            the publisher's own UTC offset. Null when the publisher gives no
+            time.
+        status:
           type: string
-          format: date-time
-          description: When the provider published the advisory (UTC).
+          enum: [open, resolved]
+          description: |
+            On our own notices: `resolved` once the problem is over, `open`
+            if the notice was reopened after that. Absent on a notice that
+            was never resolved.
+        resolved_at:
+          type: integer
+          description: |
+            When the notice was resolved, in Unix epoch seconds (UTC).
+            Present only while `status` is `resolved`.
 
     Deprecation:
       type: object
