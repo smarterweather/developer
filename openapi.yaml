@@ -4666,10 +4666,14 @@ paths:
         table and labelled with the same unit. Omitted means `si` here
         (stored values labelled with the variable's stored catalog `units`);
         `/v1/series` requires `units`, and MCP tools, `get_data` included,
-        default to `imperial`. Pass `units` explicitly to compare doors. `metric` and `imperial` convert to each variable's catalog
-        display unit (MRMS QPE `mm` to `in` under `imperial`); categorical
-        and percentile values, and zone levels, are unchanged under every
-        system. Both forms echo the system served as a top-level `units`,
+        default to `imperial`. Pass `units` explicitly to compare doors.
+        A value served in its stored unit, under any system, is rounded to
+        4 decimals, or to 6 significant figures when that keeps more; a
+        whole number is unchanged. `metric` and `imperial` convert to
+        each variable's catalog display unit (MRMS QPE `mm` to `in` under
+        `imperial`); categorical and percentile values, and zone levels, are
+        not converted under any system. Both forms echo the system served as
+        a top-level `units`,
         and each value's `unit` names its unit in that system, including a
         value that is `unavailable` or `out_of_domain`. Any other `units`
         value, including an empty one, is a `400` (`units must be si,
@@ -5026,9 +5030,9 @@ paths:
           pooled `percentile`), in the unit its time reducer's value has
           (a `sum` of a temperature is a difference); `fraction_above:<v>`
           and `fraction_below:<v>` are the percent of the area whose cell
-          value is strictly above or below `v` (unit `percent`, reference
-          class `share_of_area`). A cell with no sample in the bucket (or
-          none passing `where`) is left out. It is legal where its parts
+          value is strictly above or below `v` (unit `percent`, rounded to 4
+          decimals, reference class `share_of_area`). A cell with no sample
+          in the bucket (or none passing `where`) is left out. It is legal where its parts
           are: its time reducer, and `percentile` or `count_above` /
           `count_below`.
         - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, never finer than
@@ -5186,9 +5190,11 @@ paths:
 
         `units` is `si`, `metric` or `imperial`. `si` serves stored values
         labelled with the variable's catalog `units` (K, m/s, mm, Pa,
-        kg/m2/s, percent, ...). `metric` and `imperial` convert to the
-        catalog `display_units`, labelled `C`, `F`, `delta_C`, `delta_F`,
-        `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
+        kg/m2/s, percent, ...). A value served in its stored unit, under
+        any system, is rounded to 4 decimals, or to 6 significant figures
+        when that keeps more; a whole number is unchanged. `metric` and
+        `imperial` convert to the catalog `display_units`, labelled `C`,
+        `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
         `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s), or the
         upper-air chart units `dam` (geopotential height), `kt` (wind) and
         `1e-5/s` (vorticity), one unit in both systems; a unit with no
@@ -5198,7 +5204,8 @@ paths:
         without a display unit are served raw, as stored, with no decode: `astro`
         sun and moon times are seconds after the row's UTC midnight (they
         can be negative or above 86400), moon values are x1000, and
-        `day_length` -1 means no event. `GET /v1/catalog/{product_id}`
+        `day_length` -1 means no event. These take the same rounding, which
+        leaves whole numbers unchanged. `GET /v1/catalog/{product_id}`
         describes each variable's encoding.
 
         ### Coverage
@@ -6922,15 +6929,18 @@ components:
       required: true
       description: |
         Units system, required on this route while experimental. `si`
-        serves stored values labelled with the catalog `units` spelling;
-        `metric` and `imperial` convert to each variable's catalog display
-        unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
+        serves stored values labelled with the catalog `units` spelling,
+        rounded to 4 decimals, or to 6 significant figures when that keeps
+        more; `metric` and `imperial` convert to each variable's catalog
+        display unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
         `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
         in both systems `dam`, `kt`, `1e-5/s`). A threshold in `where` or
         `stats` is read in the same units: each variable's `display_units`
         for `metric` and `imperial`, its `units` for `si` (a temperature's
         after `per_cell:sum:` as a difference, `delta_C` or `delta_F`); the
-        element's `thresholds` state each one as read.
+        element's `thresholds` state each one as read. A threshold is
+        compared with the value before it is rounded, so a served value sent
+        back as a threshold can miss its own sample.
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -6943,10 +6953,12 @@ components:
         Units system. Omitted or `si` serves stored values labelled with the
         variable's stored catalog `units`; `metric` and `imperial` convert to each variable's
         catalog display unit (`mm` to `in` for MRMS QPE; categorical and
-        percentile values are unchanged). The same values and labels as
+        percentile values are not converted). The same values and labels as
         `GET /v1/series` and MCP `get_data`; omitted is `si` here, where
         `/v1/series` requires it and MCP `get_data` defaults to `imperial`.
-        Pass it explicitly to compare doors.
+        Pass it explicitly to compare doors. A value served in its stored
+        unit is rounded to 4 decimals, or to 6 significant figures when that
+        keeps more; a whole number is unchanged.
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -7049,7 +7061,8 @@ components:
         `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
         `fraction_above:<v>` or `fraction_below:<v>` (each cell reduced
         over the bucket, then the area's weighted percentile of those
-        values, or the percent of the area above or below `v`). A threshold
+        values, or the percent of the area above or below `v`, rounded to 4
+        decimals). A threshold
         is read in the variable's unit for the request's `units` (a
         temperature's after `per_cell:sum:` as a difference); the
         element's `thresholds` state each one as read. A reducer a selected variable does not take (its
@@ -7138,7 +7151,8 @@ components:
         `== != > >= < <= in` (`in` takes a comma list), value in the
         variable's unit for the request's `units` (the element's
         `thresholds` state each one as read); repeatable, every expression
-        must pass.
+        must pass. The comparison uses the value before it is rounded for
+        the response.
       style: form
       explode: true
       schema:
@@ -16176,13 +16190,14 @@ components:
           description: |
             A descending `mean` or `sum` row: an upper bound on every cell
             in the row's block over the window, in the row's unit. `value`
-            is the block's mean; a local amount is at most this.
+            is the block's mean; a local amount is at most this, before
+            rounding.
         lower:
           type: number
           description: |
             An ascending `mean` or `sum` row: a lower bound on every cell
-            in the row's block over the window, in the row's unit (0 is a
-            bound).
+            in the row's block over the window, before rounding, in the
+            row's unit (0 is a bound).
         valid_time:
           type: string
           format: date-time
@@ -16761,8 +16776,8 @@ components:
           type: object
           description: |
             Over an area only, keyed as `values` and aligned with `times`:
-            the true value lies between `lower` and `upper`. Only on a
-            block-resolution value.
+            the true value lies between `lower` and `upper`, before each is
+            rounded as the value is. Only on a block-resolution value.
           additionalProperties:
             $ref: '#/components/schemas/SeriesStatsBounds'
         change:
