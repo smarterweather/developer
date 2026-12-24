@@ -53,6 +53,13 @@ After their yes, run the `trial` command (or stdio `start_trial` with
 has accepted the terms. If not, it stops and says that a person needs to
 accept them.
 
+After either command, if a person is present, offer to add the Weather
+MCP to their client. Tell them first that the setup reads the key from
+this project's `.env`. You don't need to open the file. Their client may
+need a restart to load the tools. The `smarterweather-mcp` skill has the
+steps:
+https://developers.smarterweather.com/.well-known/skills/smarterweather-mcp/SKILL.md
+
 If you cannot run the CLI:
 
 1. Connect with no credentials. Call `get_plans` / `get_documentation` /
