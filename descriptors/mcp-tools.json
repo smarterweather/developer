@@ -2991,7 +2991,7 @@
             "additionalProperties": false
           },
           "at": {
-            "description": "Map: RFC 3339 instant with an offset (default: now): an observed layer draws its latest frame at or before it, a model forecast its nearest, a daily forecast the day whose period holds it, else the next; for a future time select a forecast. Sounding: valid time, with seconds.",
+            "description": "Map: RFC 3339 with offset (default: now; forecasts: next frame): an observed layer draws its last frame at or before it, a forecast its nearest, a daily one the day whose period holds it, else the next; for a future time select a forecast. Sounding: valid time, with seconds.",
             "type": "string",
             "format": "date-time"
           },
