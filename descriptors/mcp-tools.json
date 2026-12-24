@@ -905,6 +905,14 @@
                   "type": "object",
                   "properties": {},
                   "additionalProperties": {}
+                },
+                "alternatives": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": {}
+                  }
                 }
               },
               "required": [
