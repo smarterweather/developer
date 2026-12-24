@@ -1,5 +1,0 @@
----
-"@smarterweather/mcp-onboarding": minor
----
-
-`trial` and the stdio `start_trial` tool create a key only after the Developer Terms are accepted. Without `--accept-terms` (stdio: `accept_terms: true`) nothing is created: `trial` prints the terms link and what to do next and exits 3, and `start_trial` returns `terms_required`. After a yes, `trial --accept-terms` also prints the accepted terms link, what the claim link grants, and a direct Weather MCP call. `trial` exits 2 on any argument it does not know, and `--help` after a command prints the usage instead of running it. `trial`, `start_trial`, `login`, `create_api_key` and `rotate_api_key` check that `.env` can be written and kept out of git before a key is created or replaced; if `.gitignore` still fails afterwards, the key is kept and the result says so. An unexpanded placeholder line in `.env` is replaced by the new key. The `consume` lines read only the key line, from the `.env` path that was written. The README states the supported Node.js version (22 or later).
