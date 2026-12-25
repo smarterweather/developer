@@ -1,5 +1,11 @@
 # @smarterweather/mcp-onboarding
 
+## 0.3.1
+
+### Patch Changes
+
+- [#121](https://github.com/smarterweather/developer/pull/121) [`2cf0f30`](https://github.com/smarterweather/developer/commit/2cf0f309f9c0308b6c8b80442dcc930f3282e6bf) Thanks [@afisch710](https://github.com/afisch710)! - After it creates a key, `trial --accept-terms` prints a `next_step` line last. It tells an agent to offer the person the Weather MCP, what to say first, and where the setup steps are. When the key was written to a file other than the project's `.env`, the line names that file and the setting that points the Weather MCP at it. `--json` and the stdio `start_trial` result carry the same text as `next_step`, the last field. `login` and the other outputs are unchanged.
+
 ## 0.3.0
 
 ### Minor Changes
