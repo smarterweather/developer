@@ -37,7 +37,8 @@
           "detail": {
             "type": "object",
             "properties": {},
-            "additionalProperties": {}
+            "additionalProperties": {},
+            "description": "The catalog entry. A `variable_index` row's `units` is the stored unit (`units: si`); its `display_units`, when present, is the unit a get_data call returns the variable in and reads its thresholds in, per `units` system (imperial when the call names none)."
           },
           "example_query": {
             "description": "get_data arguments for this dataset; add a location.",
@@ -533,7 +534,7 @@
             "type": "string"
           },
           "stats": {
-            "description": "Reducers per `step` bucket, over the whole window, or over the area's cells and features. `cumulative:` prefixes sum and degree_days only (a running total). `per_cell:<sum|max|min|mean>:` before `percentile:<p>`, `fraction_above:<v>` or `fraction_below:<v>` (bbox or area only) reduces each cell over the bucket first, then over the area weighted by cell area: the area's percentile of that per-cell value, or the percent of the area above or below v.",
+            "description": "Reducers per `step` bucket, over the whole window, or over the area's cells and features. `cumulative:` prefixes sum and degree_days only (a running total). `per_cell:<sum|max|min|mean>:` before `percentile:<p>`, `fraction_above:<v>` or `fraction_below:<v>` (bbox or area only) reduces each cell over the bucket first, then over the area weighted by cell area: the area's percentile of that per-cell value, or the percent of the area above or below v. Thresholds are read like `where` values (a temperature sum's as a difference).",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -554,7 +555,7 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "description": "`<name> <op> <value>`, op one of == != > >= < <= in (`in`: a comma-separated list); values in request units. On a feature read, name may be `<product>:<variable>`.",
+              "description": "`<name> <op> <value>`, op one of == != > >= < <= in (`in`: a comma-separated list); values in the call's `units`: the variable's `display_units`, else search_data's `display_units_by_unit` for its `units`, else its `units`. On a feature read, name may be `<product>:<variable>`.",
               "type": "string"
             }
           },
@@ -904,6 +905,14 @@
                   "type": "object",
                   "properties": {},
                   "additionalProperties": {}
+                },
+                "alternatives": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": {}
+                  }
                 }
               },
               "required": [
@@ -992,7 +1001,8 @@
                         "partial",
                         "unavailable",
                         "out_of_domain",
-                        "not_public"
+                        "not_public",
+                        "monthly_exceeded"
                       ]
                     },
                     "entitlement": {
@@ -1039,6 +1049,22 @@
                         ],
                         "additionalProperties": {}
                       }
+                    },
+                    "source_basis": {
+                      "description": "How product was picked for the select: named_source, pinned_run, observed, the bare name's rung (product_of_record, ...), or a family concept's.",
+                      "type": "string",
+                      "enum": [
+                        "observed",
+                        "product_of_record",
+                        "only_served_source",
+                        "precedence_reaching_lead",
+                        "statistic_of_quantity",
+                        "official_outlook_for_period",
+                        "climatology",
+                        "named_source",
+                        "pinned_run",
+                        "finest_step_reaching_time"
+                      ]
                     },
                     "data_age_seconds": {
                       "anyOf": [
@@ -2422,6 +2448,44 @@
                       ],
                       "additionalProperties": {}
                     },
+                    "thresholds": {
+                      "description": "Each threshold this element was read with, as read: the request word (where or stats), its expression as sent, the variable, the numbers and the unit they were read in. Check it against the unit you meant: a bare number is read in the call's `units` system, whatever unit the variable is stored in.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "word": {
+                            "type": "string"
+                          },
+                          "expression": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "word",
+                          "expression",
+                          "name",
+                          "values",
+                          "unit"
+                        ],
+                        "additionalProperties": {}
+                      }
+                    },
                     "next_cursor": {
                       "description": "This element's next page, as `cursor`. A series element: resend every series select alone, with the words a series takes and the same place or area, every feature_id kept. A features element: resend its select alone, with the words it takes and its place or area, narrowed to its feature_id when the call had several. An index element: resend its select alone, with the words it takes, plus the cursor.",
                       "type": [
@@ -2828,7 +2892,7 @@
     {
       "name": "render",
       "title": "Visuals",
-      "description": "Render a weather map or chart image for visual analysis: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts and storm features overlaid) at `location` or `bbox`, and `kind: sounding` draws the nearest radiosonde as a skew-T and hodograph chart. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation in the place's domain); `at` picks the closest frame, `start` and `end` draw a total over a window, `filter` narrows feature overlays, `area` draws an outline, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
+      "description": "Render a weather map or chart: `kind: map` draws `select` layers (radar, satellite, outlooks, alerts, storm features) at `location` or `bbox`; `kind: sounding` draws a skew-T and hodograph of the nearest radiosonde or a `select` model. With no `select` the map draws `precipitation_hybrid` (observed radar precipitation); `start` and `end` draw a window's total, and search_data finds products. Example: {\"kind\": \"map\", \"location\": \"Tulsa, OK\", \"select\": [\"nexrad_l3:TLX:N0S\", \"weather_alert\"], \"filter\": [\"event == Tornado Warning\"], \"zoom\": 8}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2838,10 +2902,10 @@
               "map",
               "sounding"
             ],
-            "description": "map: weather layers over a basemap; sounding: the nearest radiosonde as a skew-T and hodograph chart."
+            "description": "map: weather layers over a basemap; sounding: a skew-T and hodograph."
           },
           "select": {
-            "description": "Map layers, bottom to top (at most 6). A later raster layer covers the ones before it where it draws: for rain and snow totals, the precipitation total first, then the snowfall total. A layer is a product id with a map, a standard_name (the finest-step layer reaching at), a catalog pick <family>:<pick>[:<pick>] over a layer's axes (satellite:13, satellite:water_vapor, satellite:2:goes_west, composite:reflectivity), a feature product (alerts, storm cells, reports) over the rasters, or one radar site as nexrad_l3:{SITE}:{KEY}, KEY N0B reflectivity, N0S storm-relative velocity (rotation), N0G base velocity, N0C correlation coefficient, N0X differential reflectivity. Default precipitation_hybrid.",
+            "description": "Map layers, bottom to top (at most 6). A later raster layer covers earlier ones where it draws: for rain and snow totals, precipitation first, then snowfall. A layer is a product id with a map, a standard_name (the finest-step layer reaching at), a catalog pick <family>:<pick>[:<pick>] over a layer's axes (satellite:13, satellite:water_vapor, satellite:2:goes_west, composite:reflectivity), a feature product (alerts, storm cells, reports) over the rasters, or one radar site as nexrad_l3:{SITE}:{KEY}, KEY N0B reflectivity, N0S storm-relative velocity (rotation), N0G base velocity, N0C correlation coefficient, N0X differential reflectivity. Default precipitation_hybrid. Sounding: a model's product id, as get_data model_sounding's product filter (default: nearest radiosonde).",
             "type": "array",
             "items": {
               "type": "string"
@@ -2859,7 +2923,7 @@
             "type": "string"
           },
           "bbox": {
-            "description": "Map extent [west, south, east, north] in degrees, instead of location and zoom.",
+            "description": "Map extent [west, south, east, north] in degrees.",
             "type": "array",
             "items": {
               "type": "number"
@@ -2927,22 +2991,25 @@
             "additionalProperties": false
           },
           "at": {
-            "description": "Map: RFC 3339 instant with an offset; each layer draws its closest frame (default: latest). A forecast layer honors a future time.",
+            "description": "Map: RFC 3339 with offset (default: now; forecasts: next frame): an observed layer draws its last frame at or before it, a forecast its nearest, a daily one the day whose period holds it, else the next; for a future time select a forecast. Sounding: valid time, with seconds.",
             "type": "string",
             "format": "date-time"
           },
           "start": {
-            "description": "Map: RFC 3339 with an offset; with end, the total between two times on a run-total layer.",
-            "type": "string",
-            "format": "date-time"
+            "description": "Map: RFC 3339 with offset, or a local date; with end, a run-total layer's total between.",
+            "type": "string"
           },
           "end": {
-            "description": "Map: RFC 3339 with an offset, after start; every layer draws at it.",
+            "description": "Map: as start, not before it; each layer draws at it.",
+            "type": "string"
+          },
+          "run": {
+            "description": "Map: the totals' run, with start and end. Sounding: the select model's run (default latest).",
             "type": "string",
             "format": "date-time"
           },
           "filter": {
-            "description": "Map: narrows feature overlays declaring the property, e.g. \"event == Tornado Warning\": `<property> <op> <value>`, op == != > >= < <= in (a comma list).",
+            "description": "Map: narrows feature overlays with the property, e.g. \"event == Tornado Warning\": `<property> <op> <value>`, op == != > >= < <= in (a comma list).",
             "type": "array",
             "items": {
               "type": "string"
@@ -2953,16 +3020,16 @@
             "type": "number"
           },
           "width": {
-            "description": "Map image width in pixels, 300-2000 (default 720).",
+            "description": "Map width in pixels, 300-2000 (default 720).",
             "type": "integer"
           },
           "height": {
-            "description": "Map image height in pixels, 200-2000 (default 440).",
+            "description": "Map height in pixels, 200-2000 (default 440).",
             "type": "integer"
           },
           "units": {
             "default": "imperial",
-            "description": "Map legend and sounding: imperial (default, °F) or metric (°C); keys end in their unit.",
+            "description": "Temperature legends, sounding fields: imperial (default) or metric. Sounding charts: °C.",
             "type": "string",
             "enum": [
               "imperial",
@@ -3457,6 +3524,22 @@
                     ],
                     "additionalProperties": {}
                   }
+                },
+                "source_basis": {
+                  "description": "How the layer was picked: finest_step_reaching_time for a standard name.",
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "product_of_record",
+                    "only_served_source",
+                    "precedence_reaching_lead",
+                    "statistic_of_quantity",
+                    "official_outlook_for_period",
+                    "climatology",
+                    "named_source",
+                    "pinned_run",
+                    "finest_step_reaching_time"
+                  ]
                 }
               },
               "required": [
@@ -3601,8 +3684,12 @@
             "description": "Source family, describe_data's `family` (1-40 chars).",
             "type": "string"
           },
+          "at": {
+            "description": "With query: the time asked (RFC 3339 or date); drops forecasts ending before it, adds sources reaching it.",
+            "type": "string"
+          },
           "limit": {
-            "description": "Rows (1-10); default 5 with query, all without.",
+            "description": "Rows (1-10); default 5 with query (10 with at), all without.",
             "type": "integer"
           }
         },
@@ -3650,6 +3737,29 @@
           "note": {
             "type": "string"
           },
+          "display_units_by_unit": {
+            "description": "Keyed by a hit's stored `units`: the unit a get_data call returns the hit's variable in, and reads its thresholds (where, stats) in, per `units` system. A call that names no `units` is imperial.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string"
+                },
+                "imperial": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "metric",
+                "imperial"
+              ],
+              "additionalProperties": {}
+            }
+          },
           "hits": {
             "type": "array",
             "items": {
@@ -3682,8 +3792,25 @@
                   "type": "string"
                 },
                 "units": {
-                  "description": "`variable`'s stored catalog unit; a read names the unit it served.",
+                  "description": "`variable`'s stored unit, read and returned by `units: si`; metric and imperial (the default) use the hit's `display_units`, else this unit's entry in `display_units_by_unit`, else this unit.",
                   "type": "string"
+                },
+                "display_units": {
+                  "description": "This hit's own, in place of its `units`' entry in `display_units_by_unit`.",
+                  "type": "object",
+                  "properties": {
+                    "metric": {
+                      "type": "string"
+                    },
+                    "imperial": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "metric",
+                    "imperial"
+                  ],
+                  "additionalProperties": {}
                 },
                 "variables": {
                   "description": "index: every variable the call reads (standard names).",
@@ -3693,7 +3820,7 @@
                   }
                 },
                 "cadence": {
-                  "description": "ISO 8601 update interval.",
+                  "description": "ISO 8601 update interval; left out first when the answer is full (describe_data has it).",
                   "type": "string"
                 },
                 "history": {
@@ -3863,6 +3990,22 @@
                     "fresh",
                     "stale",
                     "missing"
+                  ]
+                },
+                "source_basis": {
+                  "description": "With at: how this source was picked (a ladder or named hit).",
+                  "type": "string",
+                  "enum": [
+                    "observed",
+                    "product_of_record",
+                    "only_served_source",
+                    "precedence_reaching_lead",
+                    "statistic_of_quantity",
+                    "official_outlook_for_period",
+                    "climatology",
+                    "named_source",
+                    "pinned_run",
+                    "finest_step_reaching_time"
                   ]
                 }
               },

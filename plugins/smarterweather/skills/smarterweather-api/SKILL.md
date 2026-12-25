@@ -57,7 +57,7 @@ Load it before the samples below run:
   already exported is kept):
 
 ```bash
-[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^\(export \)\{0,1\}SMARTERWEATHER_API_KEY=//p' .env | tail -n 1 | tr -d "\r\"' ")"
+[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^[^#A-Z_]*SMARTERWEATHER_API_KEY *=[^#a-z]*\(sw_[A-Za-z0-9_-]*\)*.*/\1/p' .env | tail -n 1)"
 ```
 
 The key is a server-side secret: call the API from your backend, never
@@ -66,8 +66,14 @@ from a browser bundle or mobile app.
 Hard rules:
 
 - **Prefer** `npx -y @smarterweather/mcp-onboarding@latest login` (human
-  present) or `… trial` / stdio `start_trial` (no human). They write
-  `.env` and return only a prefix.
+  present) or `… trial` / stdio `start_trial` (no account).
+  `login` writes `.env`; so does `trial`, after the Developer Terms are
+  accepted. Both return only a prefix. The trial key is issued under the
+  Developer Terms (<https://developers.smarterweather.com/legal/terms/>).
+  An agent shows that link to the person it works for and, after they say
+  yes, runs the command with `--accept-terms` (stdio `start_trial`:
+  `accept_terms: true`). An unattended job passes the flag only when its
+  operator has accepted the terms.
 - **Never** paste a key into chat history, prompts, or commit messages.
 - **Never** commit a key to a repo, even temporarily. Smarter Weather
   participates in GitHub secret scanning; leaked keys are revoked
@@ -221,7 +227,7 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 
 <!-- generated:example plan-prices -->
 
-Free costs $0 with no card: 60 requests a minute, 1,000 a day, per key. Developer is $29 a month with 500,000 credits included, then $0.10 per 1,000 credits. Professional is $149 a month with 3,000,000 credits included, then $0.06 per 1,000 credits. Scale starts at $1,000 a month on an annual contract, with 40M credits a month. Most REST requests cost 1 credit. `POST /v1/weather/route` costs 2 credits, and a season-cumulative growing-degree-days request 2 credits. `/v1/series`, `/v1/series/batch` and `/v1/features` cost 1 credit per result element, 2 credits with an operator word: `stats`, `where`, `sort` or an area on all three, plus `windows` and `bbox` on the two series routes and a `path` on `/v1/series/batch`. `/v1/weather/batch` costs 1 credit per request, and `/v1/catalog` is free. A Weather MCP tool costs 0 to 4 credits per unit by tool weight. Most tools bill one unit a call. `get_data` bills per result element, roughly one unit per `select` entry and place and two with an operator word; a derived `select` bills at its named tool's weight. `render` bills by `kind`: a map is one unit, a sounding less. Without a key, x402 prices each call by tool weight and units, and the 402 response quotes the price before the call runs. REST and MCP draw on one credit allowance.
+Free costs $0 with no card: 10,000 credits a month per account, 60 requests a minute and 1,000 a day per key. Developer is $29 a month with 500,000 credits included, then $0.10 per 1,000 credits. Professional is $149 a month with 3,000,000 credits included, then $0.06 per 1,000 credits. Scale starts at $1,000 a month on an annual contract, with 40M credits a month. Most REST requests cost 1 credit. `GET /v1/weather` costs 2 credits, `POST /v1/weather/batch` 2 credits per location answered, `GET /v1/windows` 2 credits, `POST /v1/weather/route` 2 credits and a season-cumulative growing-degree-days request 2 credits. `/v1/series`, `/v1/series/batch`, `/v1/features` and `/v1/indices` cost per result element by the product's `cost_class` in `/v1/catalog`: `data` 1 credit, `compute` 2 credits and `signal` 4 credits. An operator word raises an element to 2 credits when its class costs less: `stats`, `where`, `sort` or an area on the series and features routes, plus `windows` and `bbox` on the two series routes and a `path` on `/v1/series/batch`; with `windows.activity` a series element costs at least 2 credits. `/v1/catalog` is free. A Weather MCP tool costs 0 to 4 credits per unit by tool weight. Most tools bill one unit a call. `get_data` bills each result element its product's class weight, as on REST (`data` 1, `compute` 2 and `signal` 4; an operator word makes an element at least 2); a derived `select` costs its own weight a read: `forecast` 2, `forecast_skill` 1 and `route_weather` 2. `render` bills by `kind`: a map is one unit, a sounding less. Without a key, x402 prices each call by tool weight and units, and the 402 response quotes the price before the call runs. REST and MCP draw on one credit allowance.
 
 <!-- /generated -->
 

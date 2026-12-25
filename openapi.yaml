@@ -202,21 +202,28 @@ paths:
       summary: Platform data-freshness status.
       description: |
         Returns the current data-freshness status of the weather platform:
-        an overall state, per-source states, open incidents, and any active
-        provider advisories.
+        an overall state, per-source states with any open incident, the state
+        of each platform service, and active advisories.
 
         Every source is continuously evaluated against its expected
         publication cadence across the ingestion, processing, and serving
         stages. States:
 
-        - `ok` — data is flowing within its expected cadence.
-        - `degraded` — data is staler than expected but below outage
-          thresholds.
+        - `ok` — data is flowing within its expected cadence, or we have
+          had no signal from the source yet.
+        - `degraded` — data is staler than expected, or we could not check
+          for new data, but it is below outage thresholds.
         - `outage` — data has been stale long enough to be considered an
-          outage. The `incident.cause` field attributes it (e.g.
-          `provider_outage` vs `processing_delay`).
-        - `no_signal` — the monitor has no signal for this source
-          (instrumentation gap, not necessarily a data gap).
+          outage. The open incident's `incident.cause` attributes it
+          (e.g. `provider_outage` vs `processing_delay`). When the source
+          combines several feeds, that is the cause for one of them.
+        - `no_signal` — the service's health could not be read (a
+          monitoring gap, not necessarily a fault). Only a `services[]` row
+          can have it.
+
+        `overall` covers the listed `sources` only, and not every dataset
+        is listed. A fault in one of our services shows on its `services[]`
+        row.
 
         The document regenerates about every 5 minutes; responses carry
         `Cache-Control: public, max-age=60`. This endpoint does **not**
@@ -462,6 +469,8 @@ paths:
         narrative text, forecaster guidance) are available via the
         `include` parameter.
 
+        Each call costs 2 credits, whatever `include` asks for.
+
         ### Location selector
 
         Exactly **one** of the following must be provided:
@@ -493,18 +502,22 @@ paths:
 
         ### Coverage
 
-        Coverage is the 50 US states and DC, for every caller. A location
+        Coverage is the 50 US states and DC, for every caller. Coordinates
         outside it (another country, Puerto Rico, Guam and the other
-        territories, or open water beyond about 3 nm offshore) returns
+        territories, or open water beyond about 3 nm offshore) return
         `404` with type `https://smarterweather.com/errors/outside-coverage`
         and `next_steps` (`recommended = coverage`); in
         `POST /v1/weather/batch` that row's `error.code` is
         `outside_coverage`. Do not retry the same point. A `zip` or
-        `location` resolves to its first match inside coverage (so
-        `Carolina` is Carolina, RI, not Carolina, PR); one whose every
-        match is outside coverage returns `outside-coverage`, and one that
-        matches no US place returns `404` `not-found`, both with
-        `next_steps`. Partial-coverage scenarios inside
+        `location` resolves to the place it names inside coverage (so
+        `Carolina` is Carolina, RI, not Carolina, PR), allowing a small
+        misspelling of a large city. To get another place of that name, add
+        its state or send its `suggested_call` from `location.alternatives`.
+        One that matches no US place, such as a city in another country or a
+        US territory, returns `404` `not-found`, with the closest US names
+        when there are any. One that matches only a territory's weather
+        station returns `outside-coverage`. Both carry `next_steps`.
+        Partial-coverage scenarios inside
         coverage are reported via `meta.warnings[]` with a structured
         code so clients can respond programmatically. When a read from
         an upstream weather source times out or is unavailable, the
@@ -624,6 +637,8 @@ paths:
                   $ref: '#/components/examples/WeatherBoston'
                 nowcast_rain:
                   $ref: '#/components/examples/WeatherNowcastRain'
+                location_text:
+                  $ref: '#/components/examples/WeatherSpringfield'
         '400':
           $ref: '#/components/responses/Problem400'
         '401':
@@ -671,6 +686,11 @@ paths:
         `results[]`. Section-level partial failures inside a successfully
         resolved location surface as `weather.meta.warnings[]`, exactly
         as for `GET /v1/weather`.
+
+        ### Cost
+
+        Each location answered costs 2 credits, as one `GET /v1/weather`
+        call does; a location that fails costs nothing.
 
         ### Shared parameters
 
@@ -949,9 +969,9 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Cost class
-        `compute`, weight 2 per call: the departures, samples and path
-        length never change it.
+        Standard sw-api Bearer auth and rate limits apply. Each call costs
+        2 credits; the departures, samples and path length never change
+        it.
 
         **Experimental** (`x-stability: experimental`): excluded from the
         90-day breaking-change commitment. Not yet enabled for every API
@@ -2060,10 +2080,10 @@ paths:
         limits the result to every sounding from that station in the window
         (the last 24 hours unless `hours` is set).
 
-        Heavy `profile` and `wind_profile` arrays are stripped from bulk
-        responses to keep payloads small for map overlays. Use
-        `/v1/soundings/nearest` to fetch the full vertical profile for a
-        specific site.
+        Heavy `profile` and `wind_profile` arrays and the `parcels` traces
+        are stripped from these responses, a `station` read included, to
+        keep payloads small for map overlays. Use `/v1/soundings/nearest`
+        to fetch the full vertical profile and parcels for a specific site.
 
         Each feature retains `station_id`, `observed_at`, `elevation_m`,
         `level_count`, `wind_level_count`, and the `derived` indices object
@@ -2100,7 +2120,7 @@ paths:
             maximum: 24
       responses:
         '200':
-          description: GeoJSON FeatureCollection of RAOB soundings (profile stripped).
+          description: GeoJSON FeatureCollection of RAOB soundings (profile, wind_profile and parcels stripped).
           headers:
             RateLimit-Limit:
               $ref: '#/components/headers/RateLimitLimit'
@@ -2145,7 +2165,20 @@ paths:
           significant-temperature-only levels and where the reported height
           failed quality control), `temperature_c`, `dewpoint_c`,
           `wind_dir`, `wind_speed_kt`, plus `level_count`. Values that
-          failed MADIS quality control are left out.
+          failed MADIS quality control are left out. The sounding engine
+          adds, per level: `wet_bulb_c`, `virtual_temperature_c`,
+          `theta_e_k` (equivalent potential temperature, K) and
+          `relative_humidity_pct` (over liquid water, %). They are null
+          at a level the engine did not use, and `wet_bulb_c`, `theta_e_k`
+          and `relative_humidity_pct` are null above the highest reported
+          dewpoint. Soundings stored before these keys shipped lack them.
+        - `parcels` — the engine's lifted parcels, `sb` (surface-based),
+          `ml` (mixed layer), `mu` (most unstable) and `eff` (effective
+          inflow layer), each `virtual_temperature_c` at every `profile`
+          level: null below the parcel's origin, and null at every level
+          when the sounding has no such parcel, its LCL is above the
+          sounding's top, or it has no surface (below). Absent when
+          `derived` is, and on soundings stored before this shipped.
         - `wind_profile` — a height-indexed wind sounding (mandatory +
           significant-wind levels, sorted ascending by height MSL) with aligned
           arrays `height_m`, `wind_dir`, `wind_speed_kt`, plus
@@ -2168,7 +2201,8 @@ paths:
           use it. A sounding that ends below 500 hPa has null CAPE and CIN,
           never 0. When the sounding has no level within 50 m of the
           station, every value is null except `k_index`, `total_totals`,
-          `lapse_rate_700_500hpa` and the dendritic growth zone (`dgz_*`).
+          `lapse_rate_700_500hpa`, `lapse_rate_850_500hpa` and the
+          dendritic growth zone (`dgz_*`).
           Above the highest reported dewpoint the air is taken as dry.
           The engine's definitions are SPC's SHARPlib 1.4.3.
         - station metadata: `station_id`, `observed_at`, `elevation_m`.
@@ -2223,6 +2257,265 @@ paths:
             application/geo+json:
               schema:
                 type: object
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '502':
+          $ref: '#/components/responses/Problem502'
+        '503':
+          $ref: '#/components/responses/Problem503'
+        '504':
+          $ref: '#/components/responses/Problem504'
+
+  /v1/soundings/model:
+    get:
+      operationId: getModelSounding
+      x-stability: experimental
+      summary: Get a forecast model's sounding at a point.
+      description: |
+        Returns one forecast model's vertical sounding at a point, for a
+        valid time and optionally a named run, as a GeoJSON `Feature` at
+        the centre of the model grid cell holding the point. The column is
+        the model's own: its lowest native (hybrid) levels, then its
+        isobaric levels above them. Indices are computed from that column
+        by SPC's SHARPlib 1.4.3, the engine the radiosonde soundings use, so
+        a model sounding and a radiosonde read the same rows.
+
+        **Experimental** (`x-stability: experimental`): excluded from the
+        90-day breaking-change commitment. A model is served once its
+        sounding is published, a door of its own that adds no catalog
+        product; until then naming it answers `404` `unknown_product`,
+        and a point with no model served answers `404` `outside_coverage`.
+
+        Served today: `hrrr` (the lower 48 states) and `hrrr_alaska`
+        (Alaska). No model served covers Hawaii, so a point there answers
+        `404` `outside_coverage`.
+
+        A run is held until the first 00:00 UTC after its start plus 2
+        days (`time.run_history` on `GET /v1/catalog/{product_id}`). An
+        older run, or an `at` that only older runs reach, answers `404`.
+
+        ### Words
+
+        - One location: `lat` and `lon`, `zip`, or `location`.
+        - `product`: the model's catalog product (`GET /v1/catalog`), e.g.
+          `hrrr`. Left out, the model of the point's domain that serves
+          soundings, else (or where its grid misses the point) a global
+          model. A product with no model sounding
+          answers `404` `unknown_product`, with `valid_values` naming the
+          products that have one.
+        - `at`: the valid instant (RFC 3339, or a date for its UTC
+          midnight); default now. It is floored to the model's frame step,
+          so the sounding is the frame in effect at `at`.
+        - `run`: the model run (its RFC 3339 initialization time). With
+          `at` it reads one frame, that run's frame in effect at `at`.
+          Left out, or `latest`, the newest run holding `at`, a complete
+          one first.
+
+        There is no `units` word, as on `/v1/soundings/nearest`: each key
+        ends in its unit.
+
+        ### Response
+
+        `properties` carries the radiosonde feature's keys
+        (`/v1/soundings/nearest`), with the same names and units, so one
+        chart draws both:
+
+        - `valid_time`; `elevation_m`, the model's ground height above
+          mean sea level at the cell.
+        - `profile`: aligned arrays, surface first by decreasing pressure:
+          `pressure_hpa`, `height_m` (above mean sea level),
+          `temperature_c`, `dewpoint_c`, `wind_dir` (degrees, from),
+          `wind_speed_kt`, and the engine's `wet_bulb_c`,
+          `virtual_temperature_c`, `theta_e_k` (equivalent potential
+          temperature, K) and `relative_humidity_pct` (over liquid water,
+          %). The surface level is the 2 m
+          temperature and humidity and the 10 m wind at the model's
+          surface pressure and height. `level_count`.
+        - `wind_profile`: `height_m`, `wind_dir`, `wind_speed_kt` at the
+          same levels (every model level has a wind); `wind_level_count`.
+        - `derived`: the radiosonde keys (`sbcape`, `sbcin`, `mucape`,
+          `mucin`, `mlcape`, `mlcin` in J/kg; `lifted_index`, `k_index`,
+          `total_totals`; `pwat_mm`; `lcl_*`, `lfc_*`, `el_*` of the
+          surface parcel in hPa and m above mean sea level;
+          `freezing_level_m` above mean sea level; `bulk_shear_0_6km_kt`),
+          then every other engine key under its own name in SI (Pa, m with
+          `_msl` above mean sea level or `_agl` above ground, K, J/kg, m/s,
+          m2/s2): helicity, the effective inflow layer, effective bulk wind
+          difference, STP, SCP, DCAPE, the Bunkers right and left movers
+          and the 0-6 km mean wind (`bunkers_right_u`, `bunkers_right_v`,
+          `bunkers_left_u`, `bunkers_left_v`, `mean_wind_0_6km_u`,
+          `mean_wind_0_6km_v`, m/s, earth-relative), the warm nose
+          (`warm_nose_*`), the melting and refreezing energies on the
+          dry-bulb and wet-bulb profiles, the dendritic growth zone
+          (`dgz_*`) and more: the same keys as the radiosonde's `derived`.
+          Null where the column does not hold the quantity.
+        - `parcels`: the engine's lifted parcels, `sb` (surface-based),
+          `ml` (mixed layer, lowest 100 hPa), `mu` (most unstable) and
+          `eff` (effective inflow layer), each `virtual_temperature_c` at
+          every profile level: null below the parcel's origin, and null at
+          every level when the column has no such parcel or its LCL is
+          above the column's top.
+        - `native`: the model's own values at the cell, as `values` and
+          `units` maps keyed by catalog standard name, the shape of a
+          `/v1/series` element: its precipitation type today, the four
+          categorical flags `categorical_rain`, `categorical_snow`,
+          `categorical_ice_pellets` and `categorical_freezing_rain` (1 yes,
+          0 no). The model's own indices (its CAPE, helicity and storm
+          motion) are not part of its sounding; the indices in `derived`
+          are computed from the column.
+        - `source`: `product`, `run`, `forecast_hour`, `complete` (the
+          run's status), `cell` (`lat`, `lon`), `levels` (the column's
+          level types in order, each `surface`, `hybrid` or `isobaric`
+          with its `count`) and `engine` (`name`, `version`, `lifter`,
+          and `storm_motion`, the method behind the `bunkers_*` keys:
+          `bunkers_2000`). It repeats no fact above: the valid time is
+          `valid_time`, the surface height `elevation_m`, the surface
+          pressure `profile.pressure_hpa[0]`.
+
+        The `properties` bag is forward-compatible: treat unknown keys as
+        opaque.
+
+        ### Errors
+
+        - `400`: a missing or malformed location, `at` or `run`, or an `at`
+          or `run` in the year 1.
+        - `404` `outside-coverage`: a point outside the 50 US states and DC
+          (with `next_steps`); a ZIP or name that does not resolve.
+        - `404`: no sounding for the request, by `reason`:
+          `unknown_product` (the product has no model sounding),
+          `outside_coverage` (the point is off the model's grid, or no
+          model served covers it), `outside_time_range` (no run holds
+          `at`), `run_not_held` (the named run is past its hold, later than
+          now or does not reach `at`; `suggested_call`, absent when `at` is
+          past the hold too, is the same call without `run`),
+          `run_incomplete` (the run, named or the newest holding `at`,
+          stored only part of its column at `at`), `no_data` (the grid
+          cell holds no value).
+        - `503` with `Retry-After`: the sounding service is busy, or
+          location lookup is unavailable. Retry after the header.
+        - `502` and `504`: the upstream read failed or timed out.
+      tags: [Products]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LatQuery'
+        - $ref: '#/components/parameters/LonQuery'
+        - $ref: '#/components/parameters/ZipQuery'
+        - $ref: '#/components/parameters/LocationQuery'
+        - name: product
+          in: query
+          required: false
+          description: |
+            The model's catalog product, e.g. `hrrr`. Left out, the model
+            of the point's domain that serves soundings.
+          schema:
+            type: string
+            pattern: '^[a-z0-9_]+$'
+            minLength: 1
+            maxLength: 128
+          example: hrrr
+        - name: at
+          in: query
+          required: false
+          description: The valid instant (RFC 3339, or a date for its UTC midnight), floored to the model's frame step; default now.
+          schema:
+            type: string
+          example: '2026-12-17T21:00:00Z'
+        - name: run
+          in: query
+          required: false
+          description: The model run's RFC 3339 initialization time; with `at`, that run's frame in effect at `at`. Left out, or `latest`, the newest run holding `at`.
+          schema:
+            anyOf:
+              - type: string
+                format: date-time
+              - type: string
+                enum: [latest]
+          example: '2026-12-17T12:00:00Z'
+      responses:
+        '200':
+          description: GeoJSON Feature of the model sounding.
+          headers:
+            RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            RateLimit-Daily-Limit:
+              $ref: '#/components/headers/RateLimitDailyLimit'
+            RateLimit-Daily-Remaining:
+              $ref: '#/components/headers/RateLimitDailyRemaining'
+            RateLimit-Daily-Reset:
+              $ref: '#/components/headers/RateLimitDailyReset'
+          content:
+            application/geo+json:
+              schema:
+                type: object
+              example:
+                type: Feature
+                geometry: {type: Point, coordinates: [-87.634, 41.876]}
+                properties:
+                  valid_time: '2026-12-17T21:00:00Z'
+                  elevation_m: 182
+                  source:
+                    product: hrrr
+                    run: '2026-12-17T12:00:00Z'
+                    forecast_hour: 9
+                    complete: true
+                    cell: {lat: 41.876, lon: -87.634}
+                    levels:
+                      - {type: surface, count: 1}
+                      - {type: hybrid, count: 20}
+                      - {type: isobaric, count: 15}
+                    engine: {name: sharplib, version: 1.4.3, lifter: pseudoadiabatic, storm_motion: bunkers_2000}
+                  profile:
+                    pressure_hpa: [990.1, 850, 500]
+                    height_m: [182, 1478, 5600]
+                    temperature_c: [20, 9.4, -20]
+                    dewpoint_c: [10, 2.1, -30]
+                    wind_dir: [180, 225, 270]
+                    wind_speed_kt: [9.7, 30.1, 58.3]
+                    wet_bulb_c: [14, 5.6, -21.8]
+                    virtual_temperature_c: [21.4, 10.3, -19.9]
+                    theta_e_k: [316.7, 311.6, 310.8]
+                    relative_humidity_pct: [53, 60, 41]
+                  level_count: 3
+                  wind_profile:
+                    height_m: [182, 1478, 5600]
+                    wind_dir: [180, 225, 270]
+                    wind_speed_kt: [9.7, 30.1, 58.3]
+                  wind_level_count: 3
+                  derived:
+                    sbcape: 1234.57
+                    sbcin: -12.4
+                    lcl_pressure_hpa: 900.12
+                    lcl_height_m: 1013
+                    freezing_level_m: 3410
+                    bulk_shear_0_6km_kt: 40
+                    srh_0_1km: 150.13
+                    bunkers_right_u: 5.12
+                    bunkers_right_v: -2.35
+                    mean_wind_0_6km_u: 12.4
+                    mean_wind_0_6km_v: 6.08
+                    warm_nose_tmax_k: null
+                    dgz_depth_m: 1520
+                  parcels:
+                    sb:
+                      virtual_temperature_c: [21.4, 8.9, -18]
+                    ml:
+                      virtual_temperature_c: [21.9, 9.3, -19.1]
+                    mu:
+                      virtual_temperature_c: [21.4, 8.9, -18]
+                    eff:
+                      virtual_temperature_c: [null, null, null]
+                  native:
+                    values: {categorical_rain: 1, categorical_snow: 0, categorical_ice_pellets: 0, categorical_freezing_rain: 0}
+                    units: {categorical_rain: categorical, categorical_snow: categorical, categorical_ice_pellets: categorical, categorical_freezing_rain: categorical}
         '400':
           $ref: '#/components/responses/Problem400'
         '404':
@@ -4189,7 +4482,7 @@ paths:
         An empty scan inside coverage may return `windows: []` with
         `message` when no forecast series is available.
 
-        `activity` does not change the metered weight of the call.
+        Each call costs 2 credits, with or without `activity`.
       tags: [Weather]
       security:
         - bearerAuth: []
@@ -4380,10 +4673,14 @@ paths:
         table and labelled with the same unit. Omitted means `si` here
         (stored values labelled with the variable's stored catalog `units`);
         `/v1/series` requires `units`, and MCP tools, `get_data` included,
-        default to `imperial`. Pass `units` explicitly to compare doors. `metric` and `imperial` convert to each variable's catalog
-        display unit (MRMS QPE `mm` to `in` under `imperial`); categorical
-        and percentile values, and zone levels, are unchanged under every
-        system. Both forms echo the system served as a top-level `units`,
+        default to `imperial`. Pass `units` explicitly to compare doors.
+        A value served in its stored unit, under any system, is rounded to
+        4 decimals, or to 6 significant figures when that keeps more; a
+        whole number is unchanged. `metric` and `imperial` convert to
+        each variable's catalog display unit (MRMS QPE `mm` to `in` under
+        `imperial`); categorical and percentile values, and zone levels, are
+        not converted under any system. Both forms echo the system served as
+        a top-level `units`,
         and each value's `unit` names its unit in that system, including a
         value that is `unavailable` or `out_of_domain`. Any other `units`
         value, including an empty one, is a `400` (`units must be si,
@@ -4603,10 +4900,11 @@ paths:
         is answered without and listed in `unresolved`, first in the
         response; when no token resolves, or `where` names a dropped
         token, it is a `404` (`400` when ambiguous) with `did_you_mean`
-        and `suggested_call` when one is close. A catalog product that is
-        public but not served by this route (an MCP-only product, or a REST
-        product that is not a grid or snapshot) is a `404` when it is the
-        only selection, and a `not_public` element beside a servable one.
+        and `suggested_call` when the intended one is clear. A catalog
+        product that is public but not served by this route (an MCP-only
+        product, or a REST product that is not a grid or snapshot) is a
+        `404` when it is the only selection, and a `not_public` element
+        beside a servable one.
 
         ### Time
 
@@ -4639,7 +4937,10 @@ paths:
           window that starts later that day.
         - `at` (RFC 3339, or a date for its UTC midnight): the one frame in
           effect at that instant, the latest at or before it within one
-          frame step. Not with `run`.
+          frame step. A date on a daily product is that day instead: each
+          variable's value stamped on that UTC date, whatever hour the
+          product stamps it (a high at 12Z, a low at 00Z), so a read of
+          several variables can hold more than one time. Not with `run`.
         - None: an analysis returns its latest frame and a forecast the
           next 24 h, rounded out as above (24 h from the run's
           initialization time with `run`).
@@ -4722,7 +5023,10 @@ paths:
           pair of the product: selecting one side reads its partner too,
           and a daily extreme without one is a `400`. `sum` and `mean` over a total since
           the model run started are a `400` naming the product's period
-          totals and the domain's accumulation products.
+          totals and the domain's accumulation products. `change` (a total
+          since the model run started only) is its growth over the window:
+          one run's frame at the window's end less its frame at the start
+          (`stats.change` names the run and both frames).
           `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
           `fraction_above:<v>` or `fraction_below:<v>` (a bbox or area
           only; a `400` `invalid_operator` otherwise) reduces each cell
@@ -4733,9 +5037,9 @@ paths:
           pooled `percentile`), in the unit its time reducer's value has
           (a `sum` of a temperature is a difference); `fraction_above:<v>`
           and `fraction_below:<v>` are the percent of the area whose cell
-          value is strictly above or below `v` (unit `percent`, reference
-          class `share_of_area`). A cell with no sample in the bucket (or
-          none passing `where`) is left out. It is legal where its parts
+          value is strictly above or below `v` (unit `percent`, rounded to 4
+          decimals, reference class `share_of_area`). A cell with no sample
+          in the bucket (or none passing `where`) is left out. It is legal where its parts
           are: its time reducer, and `percentile` or `count_above` /
           `count_below`.
         - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, never finer than
@@ -4811,8 +5115,12 @@ paths:
           its bbox, in `hint`. A bbox beside an area is a `400`
           `operator_conflict` whose `suggested_call` keeps the area. A
           referenced product behind a per-key flag the key does not have
-          answers `entitlement_required` elements. Areas read in parallel;
-          a failure is answered for the lowest failing area.
+          answers `entitlement_required` elements. Areas read in parallel.
+          With `stats`, an area refused as too large for one read is its own
+          `unavailable` elements (`reason` `area_too_large`), named by their
+          `area`, while another area answers with frames. Any other
+          failure, or a sorted read's refusal, fails the whole request and
+          is answered for the lowest area that failed so.
 
         Thresholds (`where` values, `count_above`, `count_below`,
         `fraction_above`, `fraction_below` and `degree_days` arguments) are
@@ -4848,8 +5156,9 @@ paths:
         region the zone at the region's placeholder (CONUS ranks Central
         time's day, `America/Chicago`), else the UTC day; a zone that
         cannot be looked up answers `no-store`) and an analysis's newest
-        frame, or `at`'s frame (a date is that UTC day). A forecast with no
-        frame there yet ranks its next step, said in `notes`. Over `hours`
+        frame, or `at`'s frame (a date is that UTC day on a daily product,
+        else its 00Z instant). With no time word, a forecast with no frame
+        there yet ranks its next step, said in `notes`. Over `hours`
         or `start` and `end` it names its window reducer: `<key>:max`, `<key>:min`,
         `<key>:mean` or `<key>:sum` (at most 256 frames; a date is a UTC
         day, or over a bbox or area the local day in its zone, at most 16
@@ -4888,17 +5197,22 @@ paths:
 
         `units` is `si`, `metric` or `imperial`. `si` serves stored values
         labelled with the variable's catalog `units` (K, m/s, mm, Pa,
-        kg/m2/s, percent, ...). `metric` and `imperial` convert to the
-        catalog `display_units`, labelled `C`, `F`, `delta_C`, `delta_F`,
-        `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
-        `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s); a unit
-        with no display unit keeps its catalog spelling. The chosen system
+        kg/m2/s, percent, ...). A value served in its stored unit, under
+        any system, is rounded to 4 decimals, or to 6 significant figures
+        when that keeps more; a whole number is unchanged. `metric` and
+        `imperial` convert to the catalog `display_units`, labelled `C`,
+        `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
+        `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s), or the
+        upper-air chart units `dam` (geopotential height), `kt` (wind) and
+        `1e-5/s` (vorticity), one unit in both systems; a unit with no
+        display unit keeps its catalog spelling. The chosen system
         is echoed at the top level and each element's `units` names every
         variable's unit; a percentage is always labelled `percent`. Values
         without a display unit are served raw, as stored, with no decode: `astro`
         sun and moon times are seconds after the row's UTC midnight (they
         can be negative or above 86400), moon values are x1000, and
-        `day_length` -1 means no event. `GET /v1/catalog/{product_id}`
+        `day_length` -1 means no event. These take the same rounding, which
+        leaves whole numbers unchanged. `GET /v1/catalog/{product_id}`
         describes each variable's encoding.
 
         ### Coverage
@@ -4949,9 +5263,14 @@ paths:
         `entitlement_required` are reserved. A read that failed upstream,
         or was cut short before it returned any frame of the window,
         answers `503` `service-unavailable` with `Retry-After`, never
-        `unavailable`. `data_age_seconds` and
-        `freshness_status` match `GET /v1/catalog?include=freshness`; with
-        `run`, both describe the pinned run (its age, and `fresh` or
+        `unavailable`. `freshness_status` is the product's, as on
+        `GET /v1/catalog?include=freshness`: it says whether the product's
+        newest data is on time, not how old this answer's run is.
+        `data_age_seconds` on a forecast is the age of the run the values
+        come from, which is older than the catalog's `latest_run` wherever the
+        newest run does not hold the values asked; on any other product it
+        matches the catalog. With `run`, both describe the pinned run (its
+        age, and `fresh` or
         `stale` against the product's freshness budget; a product tracked
         in several stores uses the strictest). `meta.timezone` is the
         location's IANA zone (null when it cannot be resolved in time, or
@@ -4994,12 +5313,17 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element when the request
-        has an operator word (`stats`, `where`, `windows`, `sort`, or an
-        area, inline or by reference; each region element of a sorted read
-        counts); variables, hours, `step`, `view` and `limit` never change
-        it. A `503` is not billed.
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by its product's `cost_class` on
+        `GET /v1/catalog` (`data` 1, `compute` 2 and `signal` 4); an
+        element refused for the request (outside its time range, or an area
+        too large beside one that answers, for example) costs nothing. With
+        an operator word (`stats`, `where`, `windows`, `sort`, or an area,
+        inline or by reference; each region element of a sorted read
+        counts), an element costs at least 2, never the two added. With
+        `windows.activity`, an element costs at least 2. Variables, hours,
+        `step`, `view` and `limit` never change the cost. A `503` costs
+        nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5123,11 +5447,16 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element with an operator
-        word (`stats`, `where`, `windows`, `sort`, an area or a `path`),
-        whatever each element's status; variables, hours, `step`, `view`
-        and `limit` never change it. A `503` is not billed.
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by its product's `cost_class` (`data` 1,
+        `compute` 2 and `signal` 4); an element refused for the request
+        (outside its time range, or an area too large beside one that
+        answers, for example) costs nothing. With an operator word
+        (`stats`, `where`, `windows`, `sort`, an area or a `path`), an
+        element costs at least 2, never the two added. With
+        `windows.activity`, an element costs at least 2. Variables, hours,
+        `step`, `view` and `limit` never change the cost. A `503` costs
+        nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5414,7 +5743,7 @@ paths:
 
         One frame: `at` names it (accepted with `where` even on a product
         that lists no `at`; a product that lists it reads the same
-        instant). A date on a product whose step is a day or more is that
+        instant). A date on a product whose step is one day is that
         UTC day, whatever hour the product stamps it; otherwise the frame
         in effect at `at`: the latest at or before it, within the product's
         coarsest frame spacing (catalog `time.max_step`, else `step`), so
@@ -5528,9 +5857,11 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`) per element, or 2 (`compute`) per element with `stats`,
-        `sort`, `where` or an area.
+        Standard sw-api Bearer auth and rate limits apply. Each result
+        element costs credits by the product's `cost_class` (`data` 1,
+        `compute` 2 and `signal` 4), or by the `where` grid's when that
+        costs more. With `stats`, `sort`, `where` or an area, an element
+        costs at least 2, never the two added.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5624,7 +5955,7 @@ paths:
         - name: at
           in: query
           required: false
-          description: An instant (RFC 3339, or a date for its UTC midnight; on a `day_of_year` product, a date is that local day). With `where`, the where product's frame (a date on a product whose step is a day or more is that UTC day; on a `day_of_year` where product any `at` is its UTC day's normal; otherwise the frame step ending at it), taken on any product.
+          description: An instant (RFC 3339, or a date for its UTC midnight; on a `day_of_year` product, a date is that local day). With `where`, the where product's frame (a date on a product whose step is one day is that UTC day; on a `day_of_year` where product any `at` is its UTC day's normal; otherwise the frame step ending at it), taken on any product.
           schema:
             type: string
         - $ref: '#/components/parameters/FeaturesFilterQuery'
@@ -5725,8 +6056,11 @@ paths:
 
         ### Auth and cost
 
-        As the GET route: weight 1 (`data`) per element, 2 (`compute`) per
-        element with `stats`, `sort`, `where` or an area.
+        As the GET route: each result element costs credits by the
+        product's `cost_class` (`data` 1, `compute` 2 and `signal` 4), or
+        by the `where` grid's when that costs more. With `stats`, `sort`,
+        `where` or an area, an element costs at least 2, never the two
+        added.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5855,8 +6189,8 @@ paths:
         `percent`; there is no `units` word), `run` on a forecast product
         or `runs` (each value's own revision time, aligned with `times`)
         on an analysis one, `data_age_seconds` and `freshness_status` (the
-        product's latest data, or the pinned `run`, as on `GET /v1/series`;
-        null while the product's freshness is not tracked) and
+        product's latest data, or the pinned `run`; null while the
+        product's freshness is not tracked) and
         `meta.timezone` (`UTC`). `status` is `ok`, `partial`
         (a variable's values are missing from the answer: null, with a
         note), `unavailable` (no values in the window, or none stored yet,
@@ -5976,8 +6310,9 @@ paths:
 
         ### Auth and cost
 
-        Standard sw-api Bearer auth and rate limits apply. Weight 1
-        (`data`).
+        Standard sw-api Bearer auth and rate limits apply. Each call costs
+        credits by the product's `cost_class` (`data` 1, `compute` 2 and
+        `signal` 4); a read that answers no values costs nothing.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -6606,10 +6941,18 @@ components:
       required: true
       description: |
         Units system, required on this route while experimental. `si`
-        serves stored values labelled with the catalog `units` spelling;
-        `metric` and `imperial` convert to each variable's catalog display
-        unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
-        `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`).
+        serves stored values labelled with the catalog `units` spelling,
+        rounded to 4 decimals, or to 6 significant figures when that keeps
+        more; `metric` and `imperial` convert to each variable's catalog
+        display unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
+        `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
+        in both systems `dam`, `kt`, `1e-5/s`). A threshold in `where` or
+        `stats` is read in the same units: each variable's `display_units`
+        for `metric` and `imperial`, its `units` for `si` (a temperature's
+        after `per_cell:sum:` as a difference, `delta_C` or `delta_F`); the
+        element's `thresholds` state each one as read. A threshold is
+        compared with the value before it is rounded, so a served value sent
+        back as a threshold can miss its own sample.
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -6622,10 +6965,12 @@ components:
         Units system. Omitted or `si` serves stored values labelled with the
         variable's stored catalog `units`; `metric` and `imperial` convert to each variable's
         catalog display unit (`mm` to `in` for MRMS QPE; categorical and
-        percentile values are unchanged). The same values and labels as
+        percentile values are not converted). The same values and labels as
         `GET /v1/series` and MCP `get_data`; omitted is `si` here, where
         `/v1/series` requires it and MCP `get_data` defaults to `imperial`.
-        Pass it explicitly to compare doors.
+        Pass it explicitly to compare doors. A value served in its stored
+        unit is rounded to 4 decimals, or to 6 significant figures when that
+        keeps more; a whole number is unchanged.
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -6702,7 +7047,7 @@ components:
       name: at
       in: query
       required: false
-      description: One instant (RFC 3339, or a date for its UTC midnight); the frame in effect then. Not with `hours`, `start`/`end` or `run`.
+      description: 'One instant (RFC 3339, or a date for its UTC midnight); the frame in effect then. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
       schema:
         type: string
       example: '2026-10-14T15:00:00Z'
@@ -6722,14 +7067,17 @@ components:
       description: |
         Reducers, repeated or comma-joined (a `degree_days` token keeps its
         comma arguments): `sum`, `max`, `min`, `mean`, `count`,
-        `count_above:<v>`, `count_below:<v>`, `percentile:<p>`,
+        `count_above:<v>`, `count_below:<v>`, `percentile:<p>`, `change`,
         `degree_days:<base>[,<upper>][,simple|modified]`, and
         `cumulative:` before `sum` or `degree_days`; over a bbox or area,
         `per_cell:<sum|max|min|mean>:` before `percentile:<p>`,
         `fraction_above:<v>` or `fraction_below:<v>` (each cell reduced
         over the bucket, then the area's weighted percentile of those
-        values, or the percent of the area above or below `v`). Thresholds
-        in the request units. A reducer a selected variable does not take (its
+        values, or the percent of the area above or below `v`, rounded to 4
+        decimals). A threshold
+        is read in the variable's unit for the request's `units` (a
+        temperature's after `per_cell:sum:` as a difference); the
+        element's `thresholds` state each one as read. A reducer a selected variable does not take (its
         catalog `reducers`, else its product's `query.reducers`: a
         probability, percentile or spread takes no `sum`, `cumulative` or
         `degree_days`) is a `400` `unsupported_word` naming the variable,
@@ -6752,9 +7100,50 @@ components:
         reducers), else the same call over the longest `hours` inside the
         reach that still holds 5 minutes later (with no reach or no run
         served, without the sum).
-        `max`, `min`, `mean`, counts and an `at` read are not refused. A
-        probability's reduced value says what its percent is a percent of in
-        `reference_classes`.
+        The reach does not refuse `max`, `min`, `mean`, counts or an `at`
+        read. A total whose windows overlap (its `period` is longer than
+        the time between the frames that hold its values, such as a 24 h
+        total every hour) takes none of these sums unless the read is
+        one frame (`at`, or an analysis with no time word): they would
+        count the same hours more than once. The same `400` gives that
+        spacing in its `detail`; its `suggested_call` drops the sum and,
+        with no other stats token, returns the frames, each one a total
+        (over a bbox or area, their `mean` by `step`).
+        A probability's reduced value says what its percent is a percent of in
+        `reference_classes`. A direction (catalog `circular`, a wind
+        direction) takes `mean` only, a vector mean: the direction of the
+        mean of its samples' unit vectors (an area weights them by cell
+        area), in [0, 360), null where they cancel; every other reducer is
+        the `400` `unsupported_word` above.
+
+        `change` is a total since the model run started's growth over the
+        window: the end frame less the start frame of one run, floored at
+        0, in the unit a `sum` of the variable has. A variable takes it only
+        from its own catalog `reducers` (never its product's
+        `query.reducers`); any other is the `400` `unsupported_word` above.
+        It answers alone, at a point, over a bounded window: `start` and
+        `end` (dates read as the location's local days) or `hours`, with
+        `run` or without. Beside another stats token, or with `step`,
+        `windows`, `where`, `sort`, `at`, a bbox, an area or a path, and
+        with no window, it is a `400` `operator_conflict` whose
+        `suggested_call` drops the word (for a bbox or an inline area it
+        reads the box's centre, for a path its first point). The run and
+        both frames are the ones the map draws the window's total from,
+        picked from the map's frame list: the newest run that serves both
+        ends (a frame within half a step of each, no failed lead nearer),
+        or the pinned `run`; a run serves a start at its own reference time
+        with its origin, where a total since the run started is 0. A product
+        that keeps only its latest run answers from that run. A picked frame
+        with no value is never answered from another run: the variable is
+        `null` with a note, and the element is `unavailable` (reason
+        `variable_not_in_run`) when it has no other; a picked frame the
+        source failed to read is a `503`. When no run serves the window,
+        every element missing it is `unavailable` (reason
+        `outside_time_range`, the runs considered newest first with their
+        first and last frames in `notes`), and a request no element
+        answers is that `400`, the runs in `valid_values` (a pinned run:
+        that run, and a `suggested_call` without it). Both ends served by
+        one frame is `invalid_operator`: widen the window.
       style: form
       explode: true
       schema:
@@ -6772,7 +7161,10 @@ components:
       description: |
         `<standard_name> <op> <value>` over a selected variable, op one of
         `== != > >= < <= in` (`in` takes a comma list), value in the
-        request units; repeatable, every expression must pass.
+        variable's unit for the request's `units` (the element's
+        `thresholds` state each one as read); repeatable, every expression
+        must pass. The comparison uses the value before it is rounded for
+        the response.
       style: form
       explode: true
       schema:
@@ -6996,8 +7388,9 @@ components:
       description: |
         `<name> <op> <value>`, name a standard name or
         `<product>:<variable>` of one grid or snapshot product, op one of
-        `== != > >= < <= in` (`in` takes a comma list), value in `units`;
-        repeatable, every expression must pass. Keeps the features whose
+        `== != > >= < <= in` (`in` takes a comma list), value in the
+        variable's unit for `units` (the element's `thresholds` state each
+        one as read); repeatable, every expression must pass. Keeps the features whose
         representative point lies in a passing cell (see Where); needs
         `units` and `stats`.
       style: form
@@ -7014,7 +7407,7 @@ components:
       name: units
       in: query
       required: false
-      description: The units system of the `where` values, required with `where` and taken only with it (feature properties are served as stored).
+      description: "The units system of the `where` values, required with `where` and taken only with it (feature properties are served as stored): each variable's `display_units` for `metric` and `imperial`, its `units` for `si`."
       schema:
         type: string
         enum: [si, metric, imperial]
@@ -7584,6 +7977,80 @@ components:
           generated_at: "2026-04-20T15:06:40Z"
           warnings: []
 
+    WeatherSpringfield:
+      summary: A place name that several places share (location=Springfield, include=location).
+      description: |
+        `GET /v1/weather?location=Springfield&include=location`. The most
+        prominent Springfield answers, and `location.alternatives` lists the
+        next three, each with the call that reads it.
+      value:
+        location:
+          lat: 39.802
+          lon: -89.644
+          name: "Springfield"
+          region: "IL"
+          country: "US"
+          timezone: "America/Chicago"
+          county: "Sangamon"
+          match: "exact"
+          alternatives:
+            - name: "Springfield"
+              region: "MO"
+              county: "Greene"
+              lat: 37.215
+              lon: -93.298
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=37.215&lon=-93.298"
+                query: { include: "location", lat: "37.215", lon: "-93.298" }
+            - name: "Springfield"
+              region: "MA"
+              county: "Hampden"
+              lat: 42.101
+              lon: -72.59
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=42.101&lon=-72.59"
+                query: { include: "location", lat: "42.101", lon: "-72.59" }
+            - name: "Springfield"
+              region: "OH"
+              county: "Clark"
+              lat: 39.924
+              lon: -83.809
+              suggested_call:
+                method: GET
+                url: "/v1/weather?include=location&lat=39.924&lon=-83.809"
+                query: { include: "location", lat: "39.924", lon: "-83.809" }
+        gis:
+          lat: 39.802
+          lon: -89.644
+          city: "Springfield"
+          state: "IL"
+          county: "Sangamon"
+          country: "US"
+          population: 112949
+          timezone: "America/Chicago"
+        units:
+          temperature: "F"
+          wind_speed: "mph"
+          pressure: "inHg"
+          visibility: "mi"
+          precip_amount: "in"
+          altitude: "ft"
+          solar_radiation: "W/m^2"
+        attribution:
+          sources:
+            - "NOAA/NWS"
+            - "NBM"
+            - "GFS"
+            - "HRRR"
+            - "RTMA"
+            - "MRMS"
+          notice: "Data sourced from NOAA/NWS public products. Derived products produced by Smarter Weather."
+        meta:
+          schema_version: "1.0.0"
+          generated_at: "2026-04-20T14:30:00Z"
+
     WeatherBatchRequestTwoLocations:
       summary: Two locations (one by lat/lon, one by ZIP) with shared `include`.
       value:
@@ -7657,13 +8124,20 @@ components:
           type: string
           description: |
             On a data-level `400` or `404` (`GET /v1/series`,
-            `GET /v1/features/{product_id}`), the corrective error:
+            `GET /v1/features/{product_id}`, `GET /v1/soundings/model`),
+            the corrective error:
             `unknown_product`, `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
             `too_many_elements`, `outside_time_range`, `run_not_held` (a
             pinned `run` older than its product holds, or later than now;
-            `valid_values` lists the held runs), `outside_coverage`,
+            `valid_values` lists the held runs; on
+            `GET /v1/soundings/model`, a `404` with no `valid_values` that
+            also covers a held run that does not reach `at`, with a
+            `suggested_call` that drops `run` unless `at` is past the hold
+            too), `run_incomplete` and `no_data` (`GET /v1/soundings/model`
+            only, `404`: the run stored only part of its column at `at`;
+            the grid cell holds no value), `outside_coverage`,
             `daylight_unavailable`, `aggregate_not_declared` (a statistic
             over a property whose declared `aggregate` does not allow it),
             `partition_required` (a sum, sort, ordered filter or `count_by`
@@ -7681,7 +8155,7 @@ components:
             type: string
         did_you_mean:
           type: string
-          description: The closest valid value.
+          description: The valid value the rejected one most likely stands for. Absent when none is clear.
         unsupported_word:
           type: string
           description: The word the product's catalog `query` block does not list.
@@ -7923,89 +8397,224 @@ components:
           description: When this document was generated (UTC).
         overall:
           type: string
-          enum: [ok, degraded, outage, no_signal]
+          enum: [ok, degraded, outage]
           description: |
-            Worst state across customer-facing sources. `ok` means all
-            customer-facing weather data is flowing within its expected
-            cadence.
+            Worst `state` in `sources`. `ok` means that no source listed
+            there is known to be behind. It says nothing about a dataset
+            that is not listed. `services` are not counted.
         sources:
           type: array
-          description: Per-source freshness states.
+          description: Per-source freshness states. Not every dataset is listed.
           items:
             $ref: '#/components/schemas/PlatformStatusSource'
+        services:
+          type: array
+          description: State of each Smarter Weather service, such as the REST API.
+          items:
+            $ref: '#/components/schemas/PlatformStatusService'
         advisories:
           type: array
           description: |
-            Active advisories relayed from upstream data providers (e.g.
-            NOAA/NWS service notices) that may explain or foreshadow data
-            gaps.
+            Notices that may explain or foreshadow data gaps: our own, and
+            those relayed from upstream data providers (e.g. NOAA/NWS
+            service notices). A notice of ours stays listed for up to 24
+            hours after it is resolved.
           items:
             $ref: '#/components/schemas/PlatformStatusAdvisory'
 
     PlatformStatusSource:
       type: object
-      required: [source_id, name, provider_id, state, severity]
+      required: [id, name, provider_id, state]
       properties:
-        source_id:
+        id:
           type: string
           description: Stable source identifier.
-          example: goes
+          example: satellite-lightning
         name:
           type: string
           description: Human-readable source name.
-          example: GOES ABI Satellite Imagery
+          example: Satellite & Lightning
+        state:
+          type: string
+          enum: [ok, degraded, outage]
+          description: |
+            Whether the source is late. A source we have had no signal from
+            yet is also `ok`.
+        state_word:
+          type: string
+          enum: [operational, delayed, outage, standby]
+          description: |
+            The state as a word to show people: `operational` for `ok`,
+            `delayed` for `degraded`. `standby` is an `ok` source that
+            publishes only when there is something to report, and is quiet
+            now.
+        cause_detail:
+          type: [string, "null"]
+          enum: [arrivals_stopped, content_unchanged, processing_late, serving_late, null]
+          description: |
+            Why the source is not `ok`: new data stopped reaching us
+            (`arrivals_stopped`), files arrive but the data in them is not
+            new (`content_unchanged`), or our processing (`processing_late`)
+            or serving (`serving_late`) is behind. `arrivals_stopped`
+            usually means that the provider stopped publishing, but it can
+            also mean that our own check for new data has stopped. Null when
+            the source is `ok` or the reason is not known.
+        category:
+          type: [string, "null"]
+          description: The kind of data, for grouping sources.
+          example: Satellite
+        surfaces:
+          type: array
+          description: The Smarter Weather products that use this source.
+          items:
+            type: string
+          example: [ios, web, rest, mcp]
         provider_id:
           type: string
           description: Upstream data provider identifier.
           example: noaa
+        data_time:
+          type: [integer, "null"]
+          description: |
+            Time of the newest data we have from this source, in Unix epoch
+            seconds (UTC): the run time for a model forecast. For a source
+            that combines several feeds or products, it is the time of one
+            of them, and another may be further behind. Use `state`, not
+            this time, to tell whether the source is late. Null when it is
+            not known.
+          example: 1798077300
+        last_arrival_at:
+          type: [integer, "null"]
+          description: |
+            When data from this source last arrived, in Unix epoch seconds
+            (UTC). For a source that combines several feeds, it is the time
+            of one of them, and another may be further behind. Use `state`,
+            not this time, to tell whether the source is late. Null when it
+            is not known.
+          example: 1798077480
+        incident:
+          type: object
+          description: |
+            The open incident. Absent while `state` is `ok`. It can also be
+            absent while `state` is not `ok`: a new fault usually has no
+            incident for about its first 10 minutes.
+          properties:
+            id:
+              type: string
+              description: Stable incident identifier.
+              example: satellite-lightning-1798070400
+            cause:
+              type: string
+              enum: [provider_outage, processing_delay, serving_delay, presumed_no_data, no_signal]
+              description: |
+                Root-cause attribution: `provider_outage` (new data stopped
+                reaching us, usually because the provider stopped
+                publishing, or because our own check for new data has
+                stopped), `processing_delay` (data arrived but is late in
+                our processing), `serving_delay` (data is processed but late
+                to be served),
+                `presumed_no_data` (we have seen no data for so long that we
+                treat it as an outage), or `no_signal` (the monitor cannot
+                tell which stage is at fault).
+              example: provider_outage
+            cause_detail:
+              type: [string, "null"]
+              enum: [arrivals_stopped, content_unchanged, processing_late, serving_late, null]
+              description: |
+                Why the incident is open. It takes the same values as the
+                source's `cause_detail`, and can differ from it when the
+                source combines several feeds.
+            since:
+              type: integer
+              description: When the incident began, in Unix epoch seconds (UTC).
+              example: 1798070400
+
+    PlatformStatusService:
+      type: object
+      required: [id, name, state]
+      properties:
+        id:
+          type: string
+          description: Stable service identifier.
+          example: weather-api
+        name:
+          type: string
+          description: Human-readable service name.
+          example: Weather API
+        surfaces:
+          type: array
+          description: The Smarter Weather products this service is part of.
+          items:
+            type: string
+          example: [rest]
         state:
           type: string
           enum: [ok, degraded, outage, no_signal]
-        severity:
-          type: string
-          enum: [customer_facing, internal]
           description: |
-            Whether staleness of this source is visible to end customers
-            (`customer_facing`) or only affects Smarter Weather's own
-            products (`internal`).
-        incident:
-          type: object
-          description: Present when state is not `ok` and an incident is open.
-          properties:
-            cause:
-              type: string
-              description: |
-                Root-cause attribution, e.g. `provider_outage` (upstream
-                stopped publishing), `processing_delay` (data arrived but
-                is stuck in the pipeline), `serving_delay`, or
-                `poller_stale` (our polling stopped; provider state
-                unknown).
-              example: provider_outage
-            since:
-              type: string
-              format: date-time
-              description: When the incident opened (UTC).
-            status:
-              type: string
-              description: Incident lifecycle status (e.g. open, recovering).
+            Health of the service and of the services it depends on, from
+            our own monitoring. It is not about the data. `ok`: we see no
+            fault, but not every part is monitored. `degraded`: some
+            requests are failing. `outage`: all or part of it is down.
+            `no_signal`: its health could not be read.
+        state_word:
+          type: string
+          enum: [operational, delayed, outage]
+          description: |
+            The state as a word to show people. Absent when `state` is
+            `no_signal`.
+        description:
+          type: [string, "null"]
+          description: What the service is, in a few words.
+          example: REST, api.smarterweather.com
 
     PlatformStatusAdvisory:
       type: object
       properties:
         title:
           type: string
-          description: Advisory headline from the provider.
+          description: Advisory headline.
+        kind:
+          type: string
+          enum: [operator, provider]
+          description: |
+            `operator` for a notice from Smarter Weather, `provider` for one
+            relayed from an upstream data provider.
+        summary:
+          type: string
+          description: |
+            The advisory's text, or an excerpt. On our own notices it is the
+            original text, without later updates. Absent when there is none.
         provider_id:
           type: string
+          description: Who published the advisory.
           example: noaa
+        source_slug:
+          type: string
+          description: |
+            The `id` of the `sources` row the advisory is about. Absent when
+            it is not about one of them.
+          example: satellite-lightning
         url:
-          type: string
-          format: uri
-          description: Link to the provider's advisory.
+          type: [string, "null"]
+          description: Link to more about the advisory. Null when there is none.
         published_at:
+          type: [string, "null"]
+          description: |
+            When the advisory was published. Normally an RFC 3339 time with
+            the publisher's own UTC offset. Null when the publisher gives no
+            time.
+        status:
           type: string
-          format: date-time
-          description: When the provider published the advisory (UTC).
+          enum: [open, resolved]
+          description: |
+            On our own notices: `resolved` once the problem is over, `open`
+            if the notice was reopened after that. Absent on a notice that
+            was never resolved.
+        resolved_at:
+          type: integer
+          description: |
+            When the notice was resolved, in Unix epoch seconds (UTC).
+            Present only while `status` is `resolved`.
 
     Deprecation:
       type: object
@@ -8272,6 +8881,8 @@ components:
       description: |
         Minute-scale MRMS radar precipitation nowcast for the queried
         location. Populated when `include=nowcast` is requested.
+        Left out when the latest frame is over 15 minutes old;
+        `meta.warnings` then carries `stale_source`.
       properties:
         interval_seconds:
           type: integer
@@ -8932,7 +9543,8 @@ components:
           description: |
             Human-readable place name, usually without the state; see
             `region`. The resolved place name, else the city, else the
-            nearest city. Empty when none is known.
+            nearest city. A ZIP is named by the ZIP itself. Empty when none
+            is known.
           example: "Boston"
         region:
           type: string
@@ -8954,6 +9566,67 @@ components:
           type: string
           description: ZIP code (US only).
           example: "02108"
+        match:
+          type: string
+          x-stability: experimental
+          description: |
+            How a `location` text named this place; present only when the
+            request used `location`. `exact`: the text is the place's name,
+            its station id or a ZIP, however it is worded
+            (`City of Chicago`). `corrected`: the text is not this place's
+            name, and this is the place read from it, such as Phoenix for
+            `Pheonix`. New values may be added; any value but `exact` means
+            the text is not the place's name as written.
+
+            **Experimental** (`x-stability: experimental`): excluded from the
+            90-day breaking-change commitment.
+          example: exact
+        alternatives:
+          type: array
+          x-stability: experimental
+          description: |
+            Up to three other places a `location` text could mean, most
+            prominent first; omitted when there are none to list. They share
+            this place's name, except that a small community whose exact name
+            is the text (`Huston` is answered as Houston, TX and lists
+            Huston, ID), or a station whose id is the text, comes first. When
+            the text gives a county beside the place's name, all are in a
+            county of that name. Omitted does not mean the name is unique.
+
+            **Experimental** (`x-stability: experimental`): excluded from the
+            90-day breaking-change commitment.
+          items:
+            $ref: '#/components/schemas/LocationAlternative'
+
+    LocationAlternative:
+      type: object
+      description: Another place a `location` text could mean, and the request for it.
+      required: [name, lat, lon, suggested_call]
+      properties:
+        name:
+          type: string
+          example: "Springfield"
+        region:
+          type: string
+          description: State abbreviation.
+          example: "MO"
+        county:
+          type: string
+          description: County name, when known.
+          example: "Greene"
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        suggested_call:
+          $ref: '#/components/schemas/SuggestedCall'
+          description: Your request with this place's `lat` and `lon` in place of `location`; on `/v1/weather/batch`, for this one place.
 
     Current:
       type: object
@@ -9709,6 +10382,10 @@ components:
           format: double
           minimum: 0
           maximum: 100
+          description: >-
+            Highest thunderstorm probability in any one forecast step,
+            percent. `conditions` can name storms when this is low, because
+            it also reads the chance over 6 hours.
         aqi_max:
           type: [number, "null"]
           format: double
@@ -10007,6 +10684,10 @@ components:
           format: double
           minimum: 0
           maximum: 100
+          description: >-
+            Highest thunderstorm probability in any one forecast step,
+            percent. `conditions` can name storms when this is low, because
+            it also reads the chance over 6 hours.
         cape:
           type: [number, "null"]
           format: double
@@ -10029,9 +10710,10 @@ components:
             hours) and for a period none of those hours reach. `mix` is
             rain and snow, or a wintry mix; `sleet` is ice pellets. `""`,
             `none` and `unknown` are reserved and not currently served.
-            Thunder is never a type: it is reported in `conditions` and
-            `thunderstorm_probability` (`thunder_possible` flags thunder
-            with snow).
+            Thunder is never a type: `conditions` names it, usually from the
+            chance of thunder over 6 hours, which can be well above
+            `thunderstorm_probability` (the highest chance in any one
+            forecast step). `thunder_possible` flags thunder with snow.
         thunder_possible:
           type: boolean
           default: false
@@ -10982,7 +11664,11 @@ components:
           example: stable
         cost_class:
           type: string
-          description: Cost class of the product's data calls.
+          description: |
+            Cost class of the product's data calls: `free`, `data`,
+            `compute`, `signal`, `render`, `decision` or `generative`.
+            Each result element that reads the product costs its class's
+            credits (developers.smarterweather.com/pricing).
           example: data
         entitlement:
           type: [string, "null"]
@@ -11222,7 +11908,9 @@ components:
             type: string
           description: |
             `sum`, `max`, `min`, `mean`, `count_above`, `count_below`,
-            `percentile`, `degree_days`, `cumulative`, `count`, `count_by`.
+            `percentile`, `change`, `degree_days`, `cumulative`, `count`,
+            `count_by`. `change` names a variable that lists it in its own
+            `reducers`; a variable without a list never takes it.
           example: [sum, max, min, mean]
         filters:
           type: array
@@ -12022,7 +12710,7 @@ components:
           example: Surface
     CatalogVariableIndexRow:
       type: object
-      description: One row of a product's `variable_index` (`view=concise`).
+      description: One row of a product's `variable_index` (`view=concise`). `display_units` is present on a grid or snapshot product's row when either system's unit differs from `units` (an index product is read in `units` alone).
       required: [quantity, standard_names, label, units, kind]
       properties:
         quantity:
@@ -12038,6 +12726,8 @@ components:
           type: [string, "null"]
         units:
           type: [string, "null"]
+        display_units:
+          $ref: '#/components/schemas/CatalogDisplayUnits'
         kind:
           type: string
         group:
@@ -12061,6 +12751,25 @@ components:
                 type: number
               units:
                 type: string
+    CatalogDisplayUnits:
+      type: object
+      description: |
+        A variable's unit per units system. On a grid or snapshot product a
+        read with `units=metric` or `units=imperial` serves its values, and
+        reads its thresholds (`where`, `stats`), in this unit; `units=si`
+        uses its `units`. An index product is served in its `units` whatever
+        the system.
+      required: [conversion, metric, imperial]
+      properties:
+        conversion:
+          type: string
+          description: |
+            `absolute` for a value, `delta` for a difference (converted
+            without an offset). New values may be added.
+        metric:
+          type: [string, "null"]
+        imperial:
+          type: [string, "null"]
     CatalogVariable:
       type: object
       description: One variable of a catalog product.
@@ -12108,18 +12817,7 @@ components:
             (assets/data-catalog/README.md).
           example: K
         display_units:
-          type: object
-          required: [conversion, metric, imperial]
-          properties:
-            conversion:
-              type: string
-              description: |
-                `absolute` for a value, `delta` for a difference (converted
-                without an offset). New values may be added.
-            metric:
-              type: [string, "null"]
-            imperial:
-              type: [string, "null"]
+          $ref: '#/components/schemas/CatalogDisplayUnits'
         kind:
           type: string
           description: |
@@ -12331,6 +13029,34 @@ components:
             `qpf`. The longer total is the amount wherever it exists; the
             shorter gives the timing inside it.
           example: qpf
+        masked:
+          type: string
+          enum: [below_ground]
+          description: |
+            Why some cells of this variable are no data by design.
+            `below_ground`: the variable is on a pressure level, and where
+            the model's surface pressure is under that level (high terrain)
+            the cell holds no data instead of the model's extrapolated
+            value, so a point there reads null and area statistics leave
+            it out. Absent when nothing is masked.
+          example: below_ground
+        circular:
+          type: object
+          additionalProperties: false
+          required: [mean]
+          properties:
+            mean:
+              type: string
+              enum: [unit_vector]
+          description: |
+            Present when the variable is a direction, a value on a circle
+            (a wind direction in degrees clockwise from north). Its `mean`
+            is a vector mean: `unit_vector`, the direction of the mean of
+            each sample's unit vector (an area weights them by cell area),
+            in [0, 360), and null where the vectors cancel. It takes `mean`
+            only (`reducers`): no reducer that orders or adds values means
+            anything on a circle. Absent on every other variable.
+          example: {mean: unit_vector}
         reducers:
           type: array
           items:
@@ -12339,7 +13065,10 @@ components:
             The reducers this variable takes, present only
             where its kind restricts its product's `query.reducers`: a
             probability, percentile or spread takes no `sum`, `cumulative`
-            or `degree_days`. A variable without it takes its product's.
+            or `degree_days`; a direction (`circular`) takes `mean` only. A
+            variable without it takes its product's,
+            except `change`, which a variable takes only from its own list
+            (a total since the model run started).
           example: [max, min, mean, count_above, count_below, percentile]
         min:
           type: [number, "null"]
@@ -13589,7 +14318,9 @@ components:
             omits a product whose data produced a forecast row or section
             this response serves, and may list one whose contribution is not
             visible: attribution is per row, so a masked value or a field
-            projection (`fields`, `view`) does not narrow it.
+            projection (`fields`, `view`) does not narrow it. It also
+            lists a product named by a `stale_source` warning, for its
+            age only: its data is not served.
           items:
             $ref: '#/components/schemas/SourceFreshness'
         warnings:
@@ -13651,7 +14382,8 @@ components:
               product (its age is the `meta.freshness` entry with the same
               `product_id`) and `fields` lists the fields in `section` it
               leaves `null` (or omits, for optional fields such as
-              `aqi_category`). Unlike `stale_response`, the response was not
+              `aqi_category`). `fields` is absent when the whole section is
+              left out. Unlike `stale_response`, the response was not
               replayed from cache.
             - `not_enabled`: the requested section is not enabled for this
               API key.
@@ -13698,7 +14430,8 @@ components:
       type: object
       description: >-
         Freshness metadata for a single upstream data source that supplied
-        data to a forecast row or section in this response.
+        data to a forecast row or section in this response, or that a
+        `stale_source` warning names.
       required: [source, product_id, age_seconds]
       properties:
         source:
@@ -14909,12 +15642,16 @@ components:
         did_you_mean:
           type: string
           description: |
-            The nearest valid value. A `select` token for
-            `unknown_standard_name`; a bare standard name for
+            The valid value the token most likely stands for. A `select`
+            token for `unknown_standard_name`; a bare standard name for
             `unknown_variable` and a product id for `unknown_product`,
-            each with a `suggested_call` that selects it. Absent when the
-            token was answered at another location or area (a
-            replacement would rewrite what was answered).
+            each with a `suggested_call` that selects it. For
+            `unknown_variable`, given only when the name is clearly one
+            of the product's variables misspelt or written another way
+            (`temperature` for `temperature_2m`); otherwise
+            `valid_values` lists the choices. Absent when the token was
+            answered at another location or area (a replacement would
+            rewrite what was answered).
         suggested_call:
           allOf:
             - $ref: '#/components/schemas/SuggestedCall'
@@ -14958,6 +15695,33 @@ components:
         latest_valid:
           type: string
           format: date-time
+    ReadThreshold:
+      type: object
+      description: One threshold of the request as it was read.
+      required: [word, expression, name, values, unit]
+      properties:
+        word:
+          type: string
+          description: The request word that carried it, `where` or `stats`. New values may be added.
+          example: where
+        expression:
+          type: string
+          description: The `where` expression or `stats` token, as sent.
+          example: snowfall >= 1
+        name:
+          type: string
+          description: The variable it was read for, a `standard_name` (`<product>:<standard_name>` on `/v1/features`). A `stats` token has one entry per selected variable.
+          example: snowfall
+        values:
+          type: array
+          description: The numbers in the order sent; `degree_days` base, then upper.
+          items:
+            type: number
+          example: [1]
+        unit:
+          type: [string, "null"]
+          description: The unit `values` were read in; null for a variable without one.
+          example: in
     SeriesElement:
       type: object
       description: |
@@ -15025,19 +15789,21 @@ components:
             `query.time_words` lists no `run`); `run_not_held`, the pinned
             `run` is older than this product holds (catalog
             `time.run_history`) or later than now. Each while another
-            selection in the request can answer. The element is not read;
-            `time_hint` (outside_time_range) and `notes` say why. When no
-            selection can, the request is a `400` with the same reason.
-            `area_too_large` (area statistics): this product's read of the
-            area was refused as holding more grid cells than one read takes,
-            while another product in the request answered with frames;
-            `notes` give the cells against `max_cells`, the refusal, its
-            hint and the coarser products serving the same variables. The
-            element has no values and is not billed. When no product
-            answers with frames, the request is a `400` `area_too_large` as
-            before; area statistics not yet available for the window (still
-            being summarised, or written before they could be verified)
-            refuse the whole request as before.
+            selection in the request can answer. The element has no values
+            and is not billed; `time_hint` (outside_time_range) and `notes`
+            say why. When no selection can, the request is a `400` with the
+            same reason.
+            `area_too_large` (area statistics): this product's read of this
+            area was refused as too large for one read, while another
+            product, or another of `area[feature_ids]`, answered with
+            frames; the element's `area` names the area refused, and `notes`
+            give the cells against `max_cells` (when that is the limit), the
+            refusal, its hint and the coarser products serving the same
+            variables. The element has no values and is not billed. When no
+            product answers with frames for any area, the request is a `400`
+            `area_too_large`; area statistics not yet available for the
+            window (still being summarised, or written before they could be
+            verified) refuse the whole request, whichever area they are for.
             `variable_not_in_run` (a forecast, first page): unlike the
             others, the element was read and the read completed, and no run
             served holds the selected variables; `notes` names them and the
@@ -15099,6 +15865,14 @@ components:
         passed:
           type: integer
           description: With `windows` (or `where` over an area), the samples that passed.
+        thresholds:
+          type: array
+          description: |
+            Every `where` value and `stats` threshold the element was read
+            with, in request order, each with the unit it was read in
+            (compare it with `units`); absent when there is none.
+          items:
+            $ref: '#/components/schemas/ReadThreshold'
         notes:
           type: array
           description: |
@@ -15192,7 +15966,12 @@ components:
                 description: The last valid time it serves (UTC, inclusive).
         data_age_seconds:
           type: [integer, "null"]
-          description: Age of the product's latest data (or of the pinned `run`), null when unknown.
+          description: >-
+            Age in seconds. On a forecast product: the age of the model run
+            the values come from, which is `run`, or the newest of `runs`
+            where the frames mix runs. On any other product, and where a
+            forecast element names no run: the age of the product's latest
+            data. With `groups`: the oldest group's age. Null when unknown.
         freshness_status:
           type: [string, "null"]
           enum: [fresh, stale, missing, null]
@@ -15563,17 +16342,18 @@ components:
           description: |
             A descending `mean` or `sum` row: an upper bound on every cell
             in the row's block over the window, in the row's unit. `value`
-            is the block's mean; a local amount is at most this.
+            is the block's mean; a local amount is at most this, before
+            rounding.
         lower:
           type: number
           description: |
             An ascending `mean` or `sum` row: a lower bound on every cell
-            in the row's block over the window, in the row's unit (0 is a
-            bound).
+            in the row's block over the window, before rounding, in the
+            row's unit (0 is a bound).
         valid_time:
           type: string
           format: date-time
-          description: The ranked frame's valid time (UTC); absent for `mean` and `sum`.
+          description: The ranked frame's valid time (UTC), on a daily product the hour its day's window opens; absent for `mean` and `sum`.
         valid_time_local:
           type: string
           format: date-time
@@ -15604,7 +16384,7 @@ components:
             request's `units`), ready to send as is. It names no run, so
             it returns what follows while the ranked run is still the
             latest. An instant row reads its own frame (`at` its
-            `valid_time`) and returns `value`. A window row reads the
+            `valid_time`, or its date on a daily product) and returns `value`. A window row reads the
             ranking's window (`start` and `end`) with the key's reducer
             as `stats`: a `max` or `min` row returns `value` when the
             ranking is `exact`; a `mean` or `sum` row
@@ -16148,10 +16928,55 @@ components:
           type: object
           description: |
             Over an area only, keyed as `values` and aligned with `times`:
-            the true value lies between `lower` and `upper`. Only on a
-            block-resolution value.
+            the true value lies between `lower` and `upper`, before each is
+            rounded as the value is. Only on a block-resolution value.
           additionalProperties:
             $ref: '#/components/schemas/SeriesStatsBounds'
+        change:
+          type: object
+          description: |
+            `stats=change` only, keyed as `values`: the run both frames come
+            from and the two frames. `times` is the first answered
+            variable's start frame.
+          additionalProperties:
+            $ref: '#/components/schemas/SeriesChange'
+    SeriesChange:
+      x-stability: experimental
+      type: object
+      description: One `stats=change` value's run and frames.
+      required: [run, start, end]
+      properties:
+        run:
+          type: string
+          format: date-time
+          description: The run both frames come from.
+        start:
+          type: string
+          format: date-time
+          description: The run's frame the window's start is read at.
+        end:
+          type: string
+          format: date-time
+          description: The run's frame the window's end is read at.
+        start_local:
+          type: string
+          format: date-time
+          description: '`start` in the element''s timezone; absent without one.'
+        end_local:
+          type: string
+          format: date-time
+          description: '`end` in the element''s timezone; absent without one.'
+        newest_run:
+          type: string
+          format: date-time
+          description: |
+            The newest run considered, present only when it is not `run`
+            (a newer run does not serve the window).
+        origin:
+          type: boolean
+          description: |
+            Present (true) when `start` is the run's own start and the run
+            has no frame there: a total since the run started is 0 at it.
     SeriesBasis:
       x-stability: experimental
       type: object
@@ -16723,6 +17548,13 @@ components:
               type: [string, "null"]
         where:
           $ref: '#/components/schemas/FeaturesWhereEcho'
+        thresholds:
+          type: array
+          description: |
+            On a where read, every `where` value the features were tested
+            with, in request order, each with the unit it was read in.
+          items:
+            $ref: '#/components/schemas/ReadThreshold'
     FeaturesWhereEcho:
       type: object
       description: |
@@ -17105,6 +17937,29 @@ components:
         Rate limit exceeded. Carries a `next_steps` extension
         (`recommended: upgrade`, plus `pricing` and `usage`) telling the
         caller how to lift the limit.
+
+        A plan with a monthly credit pool (Free) is also refused here once
+        the account has used this month's credits, counted across all its
+        keys, test keys included. Calls that cost no credits (the
+        catalog) stay open. That refusal's `detail` names the monthly
+        pool, `Retry-After` is the seconds until the pool resets on the
+        1st at 00:00 UTC, and no `RateLimit-*` headers are sent.
+
+        A paid account at its on-demand spending limit is refused here the
+        same way, on calls that cost credits. That refusal's `detail` names
+        the spending limit, and `next_steps.upgrade` is the Billing page,
+        where the limit is raised. `Retry-After` is one minute, because a
+        raised limit takes effect within about a minute. No `RateLimit-*`
+        headers are sent.
+
+        Alerts are never refused at the monthly credits or the daily cap,
+        on any plan. On Free an alert read (`/v1/alerts`,
+        `/v1/alerts/{id}`, `/v1/features/nws_alerts`) costs no credits and
+        has its own daily limit per key instead of the daily cap; past it
+        the `detail` names the alert limit, and `Retry-After` and the
+        `RateLimit-Daily-*` headers count down to 00:00 UTC. A paid account
+        at its on-demand spending limit reads alerts on these Free terms
+        until the limit is raised or the period ends.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
@@ -17141,7 +17996,7 @@ components:
                 description: "Tiers, rate limits, daily and monthly quotas."
               upgrade:
                 href: "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-                description: "Raise your rate limit and quota by upgrading the plan on this key's account."
+                description: "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
               usage:
                 href: "https://developers.smarterweather.com/dashboard/usage?utm_campaign=429&utm_medium=problem-json&utm_source=api"
                 description: "See this key's usage against its limits."

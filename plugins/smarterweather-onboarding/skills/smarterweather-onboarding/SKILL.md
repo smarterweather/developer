@@ -40,11 +40,28 @@ filtered by point, so do not treat an empty result as an all-clear.
 Prefer CLI when possible:
 
 ```bash
-npx -y @smarterweather/mcp-onboarding@latest login   # human present
-npx -y @smarterweather/mcp-onboarding@latest trial   # no human
+npx -y @smarterweather/mcp-onboarding@latest login                  # human present
+npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms   # no account
 ```
 
-Both write `.env` and print only a key prefix. Otherwise:
+`login` writes `.env`; so does `trial`, after the Developer Terms are
+accepted. Both print only a key prefix. If a person is present, show
+them the Developer Terms
+(<https://developers.smarterweather.com/legal/terms/>) and get a yes first.
+After their yes, run the `trial` command (or stdio `start_trial` with
+`accept_terms: true`). An unattended job runs it only when its operator
+has accepted the terms. If not, it stops and says that a person needs to
+accept them.
+
+After either command, if a person is present, offer to add the Weather
+MCP to their client. Tell them first that the setup reads the key from
+this project's `.env`. You don't need to open the file. Their client
+[may need a restart](https://developers.smarterweather.com/mcp-server/setup/#call-it-now)
+to load the tools. The `smarterweather-mcp` skill has the
+steps:
+https://developers.smarterweather.com/.well-known/skills/smarterweather-mcp/SKILL.md
+
+If you cannot run the CLI:
 
 1. Connect with no credentials. Call `get_plans` / `get_documentation` /
    `sign_up`.

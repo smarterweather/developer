@@ -36,10 +36,16 @@ shows a link and a code to approve in the browser, then writes the key
 to `.env` (mode `0600`, gitignored). It prints only a key prefix, never
 the key ([key handling](https://developers.smarterweather.com/agents/#key-handling)).
 
-**No account yet.** Run
-`npx -y @smarterweather/mcp-onboarding@latest trial` for a trial key
-with no account and no browser step. It writes `.env` the same way.
+**No account yet.** After you accept the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/), run
+`npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms` for a
+trial key with no account and no browser step. It writes `.env` the same
+way.
 A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, `search_data`, `describe_data`, `get_context` and
+`get_status` use a separate shared limit first. They count toward the 10 a
+minute only when that is used up. `get_context` still counts toward the
+300.
 
 Keep the key only in `.env`, read it from the environment in code, and
 never echo it into chat, logs, or a commit. Use `sw_test_*` keys in CI.
@@ -57,7 +63,7 @@ Run this from the folder that holds `.env`. The first line reads
 a key you already exported.
 
 ```bash
-[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^\(export \)\{0,1\}SMARTERWEATHER_API_KEY=//p' .env | tail -n 1 | tr -d "\r\"' ")"
+[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^[^#A-Z_]*SMARTERWEATHER_API_KEY *=[^#a-z]*\(sw_[A-Za-z0-9_-]*\)*.*/\1/p' .env | tail -n 1)"
 curl -sS 'https://api.smarterweather.com/v1/weather?lat=42.3601&lon=-71.0589' \
   -H "Authorization: Bearer ${SMARTERWEATHER_API_KEY:?set SMARTERWEATHER_API_KEY first, see developers.smarterweather.com/quickstart}"
 ```
@@ -147,10 +153,18 @@ Result: the same JSON as step 2.
 
 ## 4. Give your agent weather tools
 
-If your agent runs in an MCP client, give it the onboarding skill
-(<https://developers.smarterweather.com/.well-known/skills/smarterweather-onboarding/SKILL.md>).
-It signs you up, creates an API key, and sets up the Weather MCP in your
-client. You approve once in the browser.
+No key yet? Paste this prompt into your agent. It gets a trial key with
+no account, after you accept the Developer Terms.
+
+```text
+Get a Smarter Weather trial key from developers.smarterweather.com/agents
+```
+
+The onboarding skill:
+[SKILL.md](https://developers.smarterweather.com/.well-known/skills/smarterweather-onboarding/SKILL.md).
+
+Result: `.env` holds a trial key. To add the weather tools to your MCP
+client, follow [MCP setup](https://developers.smarterweather.com/mcp-server/setup/).
 
 The same key works on the hosted Weather MCP at
 `https://mcp.smarterweather.com`. For clients that only speak stdio, run
@@ -163,10 +177,7 @@ npx -y @smarterweather/mcp-weather@latest
 
 Agents with a wallet can pay per call on the Weather MCP with
 [x402](https://developers.smarterweather.com/agents/#x402) instead. The
-REST API always needs a key. Client set-up:
-[MCP setup guide](https://developers.smarterweather.com/mcp-server/setup/).
-
-Result: the Weather MCP tools show up in your client.
+REST API always needs a key.
 
 <a id="device-flow"></a>
 
@@ -242,7 +253,7 @@ When trial keys are enabled, the 401's `next_steps` also carries `if_no_human_pr
   "if_no_human_present": "trial",
   "trial": {
     "href": "https://developers.smarterweather.com/agents?utm_campaign=401&utm_medium=problem-json&utm_source=api#trial",
-    "description": "No human present: run the `command` below. It mints a trial key, writes SMARTERWEATHER_API_KEY to ./.env (0600, gitignored), prints only a key prefix and claim link. Without Node: GET challenge_endpoint, solve the SHA-256 proof-of-work, then POST mint_endpoint with the JSON body {\"challenge_token\": \"<from the challenge>\", \"solution\": \"<decimal string>\", \"accept_terms\": <true only once the terms are accepted>, \"client\": {\"name\": \"<your app name>\"}}. Set accept_terms to true only after reading the terms at https://developers.smarterweather.com/legal/terms (newer challenge responses carry them as terms_url, plus a request_example whose accept_terms stays false until you change it). Its api_key field is the bearer; write only that field to .env as a SMARTERWEATHER_API_KEY= line and never print it. Claim into a free account before claim_expires_at.",
+    "description": "No account: a trial key, issued under the Developer Terms at https://developers.smarterweather.com/legal/terms. First show the person you work for the terms and get a yes. An unattended job goes on only if its operator has accepted them; otherwise stop and say that a person needs to accept them. Then run the `command` below with --accept-terms added. It creates a trial key, writes SMARTERWEATHER_API_KEY to ./.env (0600, gitignored), prints only a key prefix and claim link. Without Node: GET challenge_endpoint, solve the SHA-256 proof-of-work, then POST mint_endpoint with the JSON body {\"challenge_token\": \"<from the challenge>\", \"solution\": \"<decimal string>\", \"accept_terms\": <true only once accepted as above>, \"client\": {\"name\": \"<your app name>\"}} (newer challenge responses carry the terms as terms_url, plus a request_example whose accept_terms stays false until you change it). Its api_key field is the bearer; write only that field to .env as a SMARTERWEATHER_API_KEY= line and never print it. Claim into a free account before claim_expires_at.",
     "command": "npx -y @smarterweather/mcp-onboarding@latest trial",
     "challenge_endpoint": "https://api.smarterweather.com/developer/keys/trial/challenge",
     "mint_endpoint": "https://api.smarterweather.com/developer/keys/trial"
@@ -296,10 +307,17 @@ curl -sS -X POST 'https://clerk.smarterweather.com/oauth/device_authorization' \
 # 4. Discard the access token (unset ACCESS_TOKEN).
 ```
 
-**No one is present.** Run
-`npx -y @smarterweather/mcp-onboarding@latest trial`, named by
-`next_steps.trial.command`. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300. A person can claim the key later
-from the printed claim link. Without Node.js, follow the `trial` link's
+**No one is present.** A trial key is issued under the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/).
+If your operator has accepted them, run
+`npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`:
+`next_steps.trial.command` with the flag added. If not, stop and say that
+a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, `search_data`, `describe_data`, `get_context` and
+`get_status` use a separate shared limit first. They count toward the 10 a
+minute only when that is used up. `get_context` still counts toward the
+300. A person can claim the key later from the printed claim link.
+Without Node.js, follow the `trial` link's
 `description` above: solve the challenge, POST to `mint_endpoint`, and
 write only the `api_key` field to `.env`.
 

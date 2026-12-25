@@ -67,7 +67,7 @@ Retry-After: 1
     "recommended": "upgrade",
     "upgrade": {
       "href": "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api",
-      "description": "Raise your rate limit and quota by upgrading the plan on this key's account."
+      "description": "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
     },
     "errors": {
       "href": "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api"
@@ -179,7 +179,7 @@ When trial keys are enabled, the 401's `next_steps` also carries `if_no_human_pr
   "if_no_human_present": "trial",
   "trial": {
     "href": "https://developers.smarterweather.com/agents?utm_campaign=401&utm_medium=problem-json&utm_source=api#trial",
-    "description": "No human present: run the `command` below. It mints a trial key, writes SMARTERWEATHER_API_KEY to ./.env (0600, gitignored), prints only a key prefix and claim link. Without Node: GET challenge_endpoint, solve the SHA-256 proof-of-work, then POST mint_endpoint with the JSON body {\"challenge_token\": \"<from the challenge>\", \"solution\": \"<decimal string>\", \"accept_terms\": <true only once the terms are accepted>, \"client\": {\"name\": \"<your app name>\"}}. Set accept_terms to true only after reading the terms at https://developers.smarterweather.com/legal/terms (newer challenge responses carry them as terms_url, plus a request_example whose accept_terms stays false until you change it). Its api_key field is the bearer; write only that field to .env as a SMARTERWEATHER_API_KEY= line and never print it. Claim into a free account before claim_expires_at.",
+    "description": "No account: a trial key, issued under the Developer Terms at https://developers.smarterweather.com/legal/terms. First show the person you work for the terms and get a yes. An unattended job goes on only if its operator has accepted them; otherwise stop and say that a person needs to accept them. Then run the `command` below with --accept-terms added. It creates a trial key, writes SMARTERWEATHER_API_KEY to ./.env (0600, gitignored), prints only a key prefix and claim link. Without Node: GET challenge_endpoint, solve the SHA-256 proof-of-work, then POST mint_endpoint with the JSON body {\"challenge_token\": \"<from the challenge>\", \"solution\": \"<decimal string>\", \"accept_terms\": <true only once accepted as above>, \"client\": {\"name\": \"<your app name>\"}} (newer challenge responses carry the terms as terms_url, plus a request_example whose accept_terms stays false until you change it). Its api_key field is the bearer; write only that field to .env as a SMARTERWEATHER_API_KEY= line and never print it. Claim into a free account before claim_expires_at.",
     "command": "npx -y @smarterweather/mcp-onboarding@latest trial",
     "challenge_endpoint": "https://api.smarterweather.com/developer/keys/trial/challenge",
     "mint_endpoint": "https://api.smarterweather.com/developer/keys/trial"
@@ -188,6 +188,12 @@ When trial keys are enabled, the 401's `next_steps` also carries `if_no_human_pr
 ```
 
 <!-- /generated -->
+
+The trial key is issued under the
+[Developer Terms](https://developers.smarterweather.com/legal/terms/). An
+agent shows that link to the person it works for and, after they say yes,
+runs the `trial` link's `command` with `--accept-terms`. An unattended job
+passes the flag only when its operator has accepted the terms.
 
 `401` and `403` also carry an [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3)
 `WWW-Authenticate: Bearer` challenge. A request with no credentials gets
@@ -207,21 +213,26 @@ human does open it.
 | `type` (URI suffix)     | HTTP | When                                                                                                     | Client reaction                                                                       |
 | ----------------------- | ---- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | <a id="bad-request"></a>`bad-request` | 400  | Malformed query string, missing required parameter, invalid lat/lon.                                     | Fix the request. Do not retry.                                                        |
-| <a id="invalid-request"></a>`invalid-request` | 400 | A key-API request body is malformed: not JSON, not an object, or a field is missing or has the wrong shape. `field` names the offending field (for example `client.name`) when there is one. | Fix the body. When creating a trial key, start from the challenge's `request_example` (set `accept_terms` to `true` once you accept the terms). Do not retry as-is. |
+| <a id="invalid-request"></a>`invalid-request` | 400 | A key-API request body is malformed: not JSON, not an object, or a field is missing or has the wrong shape. `field` names the offending field (for example `client.name`) when there is one. | Fix the body. When creating a trial key, start from the challenge's `request_example`. Set `accept_terms` to true only after the person you work for says yes to the terms, or your operator has accepted them. Do not retry as-is. |
 | <a id="trial-challenge-invalid"></a>`trial-challenge-invalid` | 400 | Trial key creation: the challenge token is invalid, expired, or bound to another IP, or the proof-of-work solution is wrong. | GET a fresh challenge, solve it, and try again. |
-| <a id="terms-not-accepted"></a>`terms-not-accepted` | 400 | Trial key creation or claim: `accept_terms` is not `true`. | Read the terms (the challenge's `terms_url`) and send `"accept_terms": true`. |
+| <a id="terms-not-accepted"></a>`terms-not-accepted` | 400 | Trial key creation or claim: `accept_terms` is not `true`. | Read the terms (the challenge's `terms_url`). Set `accept_terms` to true only after the person you work for says yes to the terms, or your operator has accepted them. |
+| <a id="idempotency-key-reserved"></a>`idempotency-key-reserved` | 400 | An app you signed in to sent `Idempotency-Key: first-key` when creating, rotating, or claiming an API key. That value is reserved. Nothing was created or changed. | Send another value, such as a new UUID. |
 | <a id="unauthorized"></a>`unauthorized` | 401  | `Authorization: Bearer` header missing or malformed, or the key is unrecognized, revoked, or expired.     | Follow `next_steps.recommended` (get a key at the dashboard, or one of the agent paths). Do not retry. Read `detail` for which case it was. |
 | <a id="trial-ended"></a>`trial-ended` | 402  | A trial key's free value ended (lifetime call cap spent or key clock expired) while the claim window is still open. Body carries `reason` (`exhausted` \| `expired`), `claim_expires_at`, and `next_steps.recommended = claim`. | Follow `next_steps.claim` (a developer site page with a claim ticket in the URL fragment). Do not treat as a rate limit; a wait will not restore free value. |
 | <a id="payment-required"></a>`payment-required` | 402 | MCP only: a keyless call to a paid tool carried no valid [x402](https://www.x402.org/) payment. The text block also carries the x402 `PaymentRequired` members (`x402Version`, `accepts`, `resource`), and `structuredContent` is the bare `PaymentRequired`; a payment proof the server cannot use gets the same, re-quoted, with the reason in `detail`. `next_steps` names the free-key paths. | Pay one of `accepts` and retry with the payment, or follow `next_steps` for a key. Do not retry as-is. |
 | <a id="forbidden"></a>`forbidden` | 403  | The key authenticates but its scopes or plan do not grant access to the requested resource.               | Surface with an upgrade CTA; `next_steps` carries the links. |
-| <a id="trial-route-not-allowed"></a>`trial-route-not-allowed` | 403  | A trial key authenticated but is not allowed to call this route. `next_steps.recommended = claim`. | Claim the key for full API access, or call a route under `/v1/weather`, `/v1/geocode`, `/v1/alerts`, or `/v1/catalog` (which spends no trial call). A trial key created before `/v1/catalog` opened to trials gets this error on `/v1/catalog`: create a new trial key. |
+| <a id="trial-route-not-allowed"></a>`trial-route-not-allowed` | 403  | A trial key authenticated but is not allowed to call this route. `next_steps.recommended = claim`. | Claim the key for full API access, or call a route under `/v1/weather`, `/v1/geocode`, `/v1/alerts`, or `/v1/catalog` (which spends no trial call). The same key works on every Weather MCP tool. A trial key created before `/v1/catalog` opened to trials gets this error on `/v1/catalog`: create a new trial key. |
+| <a id="sign-in-required"></a>`sign-in-required` | 403 | A key or webhook route received a token that is not a sign-in to your account. Carries no `next_steps`. | Sign in to Smarter Weather, then send the new token. |
+| <a id="oauth-audience-required"></a>`oauth-audience-required` | 403 | A key or webhook route received an OAuth token issued for another server, such as the Weather MCP, or for none. Carries no `next_steps`. | Connect the app to the Onboarding MCP (`https://mcp.developers.smarterweather.com`), or manage keys in the dashboard. |
+| <a id="oauth-not-allowed"></a>`oauth-not-allowed` | 403 | The app that holds this OAuth token cannot make this request. A token from `npx -y @smarterweather/mcp-onboarding@latest login` or the device grant gets this on every key and webhook route except `POST /developer/keys`. Carries no `next_steps`. | Do not retry. Make the change in the dashboard. |
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit. `RateLimit-*` headers say which; `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. An MCP keyless wallet limit carries no `next_steps`. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
 | <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on `POST /v1/pois/exposure`). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
+| <a id="key-already-created"></a>`key-already-created` | 409 | A token from `npx -y @smarterweather/mcp-onboarding@latest login` or the device grant repeated an `Idempotency-Key` that already created an API key. That key still exists and is not shown again. | Send a new `Idempotency-Key` to create another key. You can revoke the earlier one in the dashboard. |
 | <a id="query-too-slow"></a>`query-too-slow` | 422 | `GET /v1/features/{product_id}`: the read, a `where` read included, did not finish within its time budget (`reason` `query_too_slow`). | Narrow it: a smaller area or box, fewer `area[feature_ids]`, a `filter`, or a lower `limit` (a `where` read lists no features, so `limit` does not narrow it). Do not retry as-is. |
 | <a id="too-many-features"></a>`too-many-features` | 422 | `reason` `too_many_features`: a path crosses more of a product's features than the route reads, or a `GET /v1/features/{product_id}` `where` read matches more features than one read takes. | Send a shorter path, a smaller area or bbox, or a `filter`. Do not retry as-is. |
 | <a id="where-no-frame"></a>`where-no-frame` | 422 | `GET /v1/features/{product_id}`: the `where` product has no frame at the read's `at`, or a `where` variable holds none there (the detail names it) (`reason` `where_no_frame`). | Send an `at` inside the product's served range (`GET /v1/catalog/{id}`: its horizon and history), or one at which every `where` variable has a frame. Do not retry as-is. |
@@ -252,6 +263,10 @@ control flow.
 | `bad-request`, `unauthorized`, `forbidden`, `trial-ended`, `trial-route-not-allowed`, `not-found` | No |
 | `payment-required` | Once, with a payment for one of `accepts`. |
 | `invalid-request`, `terms-not-accepted` | No; fix the body first. |
+| `idempotency-key-reserved` | Once, with another `Idempotency-Key`. |
+| `key-already-created` | Only to create another key, with a new `Idempotency-Key`. |
+| `sign-in-required`, `oauth-audience-required` | After signing in as the row says. |
+| `oauth-not-allowed` | No |
 | `trial-challenge-invalid` | Once, with a fresh challenge. |
 | `too-many-requests`, `rate-limit-exceeded`, `trial-mint-rate-limited` | After `Retry-After` (or the `RateLimit-Reset` window). |
 | `trial-mint-unavailable` | After `Retry-After`. |
@@ -270,8 +285,8 @@ Limits depend on your plan and apply per key: a per-minute limit and a
 daily cap. Both count requests; billing counts credits. Every request
 your key makes counts, whatever its status, except requests to the
 health, status and deprecations endpoints (`/v1/health`, `/v1/status`
-and `/.well-known/deprecations`), which are not rate limited. Two more
-exceptions:
+and `/.well-known/deprecations`), which are not rate limited. Three
+more exceptions:
 
 - A request rejected with a `429` uses nothing. A per-minute `429` does
   not use a daily request, and a daily-cap `429` does not use the
@@ -279,6 +294,48 @@ exceptions:
 - A trial key's `403` `trial-route-not-allowed` on a route the API
   serves gets its per-minute token back. That refund is itself
   rate-limited per route.
+- On the Weather MCP, a trial key's `search_data`, `describe_data`,
+  `get_context` and `get_status` calls use a separate shared limit
+  first. They count toward the key's per-minute limit only when that is
+  used up.
+
+The Free plan also has monthly credits per account, shared by all of
+the account's keys (test keys too) across REST and MCP. Once the account
+has used them, a request that costs credits returns `429`
+`rate-limit-exceeded` until the 1st at 00:00 UTC. That `429` carries
+`Retry-After` and no `RateLimit-*` headers; an MCP result's `reason` is
+`monthly_exceeded`. Requests that cost 0 credits, such as `/v1/catalog`,
+stay open.
+
+A paid account at its on-demand spending limit gets the same `429` on a
+request that costs credits. `next_steps.upgrade` is the Billing page,
+where you raise the limit. Requests start again about a minute after you
+raise it, or when the billing period renews, so `Retry-After` is one
+minute. Test keys keep working. Until then, requests that cost 0 credits
+stay open, and alerts answer as on the Free plan: at 0 credits, within
+the Free plan's daily alert limit per key. An MCP `get_data` call that
+selects alerts and other data returns the alerts and counts against that
+alert limit instead of the daily cap.
+
+Alerts are never refused at the monthly credits or the daily cap, on any
+plan. An alert read is `/v1/alerts`, `/v1/alerts/{id}`,
+`/v1/features/nws_alerts` (and its `/query`), or an MCP `get_data` call
+that selects only alerts. On the Free plan an alert read costs 0 credits
+and counts against its own daily limit per key instead of the daily cap;
+on an alert read the `RateLimit-Daily-*` headers show that limit. Past
+it, an alert read returns `429` `rate-limit-exceeded` until 00:00 UTC
+(MCP `reason` `alerts_daily_exceeded`). On a paid plan an alert read
+costs what any read of its shape costs and has no daily limit, unless
+the account is at its on-demand spending limit. The per-minute limit
+applies to alert reads as to every request. After the
+Free credits are used, an MCP `get_data` call that selects alerts and
+other data returns the alerts and marks each other element
+`monthly_exceeded`, with the plans link in its `notes`. Such a call still
+counts against the daily cap, so once the cap is reached it is refused
+whole, alerts included: send alerts on their own to keep getting them.
+The alert limit is counted on REST and MCP separately, and on REST by
+each server, so a key can sometimes make a few more alert reads in a day
+than the limit.
 
 Daily caps reset at 00:00 UTC. The `RateLimit-*`
 headers on each response show what is left. On a `429`, wait for
@@ -320,7 +377,7 @@ status per tool call, so key on `type`, then `status`. Argument, location,
 dataset and rate-limit problems add a [`reason`](#reason): `input_validation`,
 `location_required`, `location_conflict`,
 `coordinates_incomplete`, `coordinates_out_of_range`, `location_not_found`,
-`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`,
+`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`, `monthly_exceeded`, `alerts_daily_exceeded`,
 `wallet_limited`, or `output_validation` on a `500`. A `payment-required`
 quote carries none. A re-quote after settlement failed carries
 `settlement_rejected` (the facilitator refused your authorization, for
@@ -378,11 +435,16 @@ still have settled: check your wallet before paying again.
   you can show a person. It says when the limit resets or how long to
   wait, then links to the plans page and to the
   [`rate-limit-exceeded`](#rate-limit-exceeded) entry. Its `next_steps`
-  recommends `pricing` and also carries `errors`. A wallet over its
-  limit (`reason` `wallet_limited`) gets no `next_steps`.
+  recommends `pricing` and also carries `errors`; at the on-demand
+  spending limit it recommends `upgrade`, the Billing page. A wallet
+  over its limit (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
-  REST names. On a trial key, a served, failed or `trial-ended` result also
+  REST names. On a trial key, `search_data`, `describe_data`,
+  `get_context` and `get_status` results carry these values only when the
+  call was checked against the key's own limit.
+
+  On a trial key, a served, failed or `trial-ended` result also
   carries `X-Trial-Calls-Remaining` and `X-Trial-Expires-At`. They are
   absent on `rate-limit-exceeded`, `trial-route-not-allowed`,
   `unauthorized` and the `service-unavailable` answered while trial
