@@ -180,17 +180,18 @@ weather tools during a session, install the bridge:
   "mcpServers": {
     "smarterweather-weather": {
       "command": "npx",
-      "args": ["-y", "@smarterweather/mcp-weather"],
-      "env": { "SMARTERWEATHER_API_KEY": "<inherited from shell>" }
+      "args": ["-y", "@smarterweather/mcp-weather"]
     }
   }
 }
 ```
 
-Tell the user to set `SMARTERWEATHER_API_KEY` in their shell profile
-(`.zshrc`, `.bashrc`) so the MCP client inherits it from the process
-environment — pasting the key directly into the JSON config writes it to
-disk in cleartext.
+Run `npx -y @smarterweather/mcp-onboarding@latest login` (human) or
+`trial` (no account) in the project root, then run Claude Code from the
+project root. The key goes to the project `.env`, and the bridge reads it
+from there; never paste the key into the config. For other clients, or if
+Claude Code can't find the key, see
+[Set up the Weather MCP](https://developers.smarterweather.com/mcp-server/setup/).
 
 The bridge is a thin stdio-to-streamable-HTTP proxy; all weather logic
 runs server-side.
