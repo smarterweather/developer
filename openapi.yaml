@@ -5032,7 +5032,11 @@ paths:
           `step` bucket. `degree_days` sums per local day (`step` `P1D` or
           none) from the day's max and min, or from a daily max and min
           pair of the product: selecting one side reads its partner too,
-          and a daily extreme without one is a `400`. `sum` and `mean` over a total since
+          and a daily extreme without one is a `400`. Each pair is read as
+          its own day, whatever else is selected, and answers once: under
+          the maximum when it is selected, else under the minimum. In an
+          `ok` element the `degree_days` of a pair or variable without
+          data in the window are null. `sum` and `mean` over a total since
           the model run started are a `400` naming the product's period
           totals and the domain's accumulation products. `change` (a total
           since the model run started only) is its growth over the window:
@@ -5140,7 +5144,8 @@ paths:
         `windows` reduce the whole window, read in 16-day parts split at
         a local midnight and merged; a `percentile` or `per_cell` token
         without `step` over a longer window covers its first 16 days, with
-        a note. They are
+        a note, or the rest of it for a variable with no value in them.
+        They are
         computed in the location's timezone: when it cannot be resolved
         the request is a retryable `503` (`timezone_unavailable`). A light
         filter where sunrise and sunset are unavailable is a `400`
@@ -15945,7 +15950,8 @@ components:
           description: |
             Caveats on the element's result, e.g. a `percentile` without
             `step` over a window longer than 16 days, which covers the
-            first 16 days only (the response is then `truncated`).
+            first 16 days only, or the rest for a variable with no value
+            in them (the response is then `truncated`).
           items:
             type: string
         area:
