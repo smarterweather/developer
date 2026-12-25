@@ -9,6 +9,7 @@ import {
   startTrial,
   startTrialTool,
   TERMS_URL,
+  TRIAL_NEXT_STEP,
   trialConsume,
   trialConsumeMcp,
 } from '../src/trial.js';
@@ -237,6 +238,36 @@ describe('startTrialTool', () => {
     expect(result).not.toHaveProperty('claim_note');
     expect(JSON.stringify(result).includes(FAKE)).toBe(false);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+
+  it('puts next_step after every optional field', async () => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-tool-'));
+    const result = await startTrialTool(
+      { accept_terms: true },
+      {
+        cwd: dir,
+        homedir: '/Users/nobody',
+        fetchImpl: async (input) => {
+          if (String(input).endsWith('/challenge')) {
+            return jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS });
+          }
+          mkdirSync(join(dir, '.gitignore')); // breaks after the pre-mint check: adds a warning
+          return jsonResponse(200, {
+            api_key: FAKE,
+            claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
+            claim_expires_at: '2099-01-08T00:00:00Z',
+            expires_at: '2099-01-01T00:00:00Z',
+            limits: { requests: 1 },
+          });
+        },
+      },
+    );
+    expect(Object.keys(result)).toEqual(
+      expect.arrayContaining(['warning', 'claim_url', 'claim_expires_at', 'expires_at', 'limits']),
+    );
+    expect(Object.entries(result).at(-1)).toEqual(['next_step', TRIAL_NEXT_STEP]);
+    expect(JSON.stringify(result).includes(FAKE)).toBe(false);
   });
 });
 

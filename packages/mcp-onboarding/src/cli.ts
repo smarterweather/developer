@@ -219,6 +219,7 @@ export async function runTrialCli(
   if (result.expires_at) payload.expires_at = result.expires_at;
   if (result.claim_expires_at) payload.claim_expires_at = result.claim_expires_at;
   if (result.warning) payload.warning = result.warning;
+  payload.next_step = result.next_step;
   assertNoLeak(payload);
 
   if (opts.json) {
@@ -233,6 +234,7 @@ export async function runTrialCli(
     out(deps, `consume ${result.consume}`);
     out(deps, `consume_mcp ${result.consume_mcp}`);
     if (result.warning) out(deps, `warning ${result.warning}`);
+    out(deps, `next_step ${result.next_step}`);
   }
   return 0;
 }
