@@ -194,7 +194,7 @@ shape. Always parse defensively.
 | 404 | `type` `https://smarterweather.com/errors/not-found`: resource, place or API route not found. Any valid key, trial keys included, gets this for an unknown public `/v1/...` path (`/v1/internal/`, `/v1/user/` and `/v1/billing/` are not public API routes) | No |
 | 404 | `type` `https://smarterweather.com/errors/outside-coverage`: the point is outside the 50 US states and DC | No — follow `next_steps.coverage` |
 | 429 | Rate-limited | Yes — after `Retry-After` (see below) |
-| 503 | A dependency is briefly unreachable | Yes — after `Retry-After` if present, else backoff |
+| 503 | A dependency is briefly unreachable, or the API is at capacity (`Retry-After: 1`) | Yes — after `Retry-After` if present, else backoff |
 | other 5xx | Server error | Yes — exponential backoff, max 3 retries |
 
 Two problems share `404`, so branch on the problem `type`, not the
@@ -208,7 +208,7 @@ up what happened.
 
 <!-- generated:example rate-limit-headers -->
 
-A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only when the key has a daily cap). A response to a request without a valid key, such as a `401`, carries none. The examples are a free key after its first call; `Retry-After` is from a `429`:
+A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only when the key has a daily cap). A response sent before the per-minute limit is checked carries no `RateLimit-*` header: a `401`, a `403` for a missing scope, a `503` before the key is checked or because it could not be checked, or a `429` for used-up monthly credits or the on-demand spending limit. The examples are a free key after its first call; `Retry-After` is from a `429`:
 
 | Header | Example | Meaning |
 | ------ | ------- | ------- |
@@ -219,7 +219,7 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 | `RateLimit-Daily-Limit` | `1000` | Requests per UTC day for this key. |
 | `RateLimit-Daily-Remaining` | `999` | Requests left today. |
 | `RateLimit-Daily-Reset` | `21600` | Seconds until the daily count resets at UTC midnight. |
-| `Retry-After` | `1` (from a 429) | 429 only: seconds to wait before the next request. |
+| `Retry-After` | `1` (from a 429) | On a 429, and on some 503s: seconds to wait before the next request. |
 
 <!-- /generated -->
 
