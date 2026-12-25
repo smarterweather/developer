@@ -116,6 +116,8 @@ const CLAIM_NOTE =
   'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
 const NEXT_STEP =
   "If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from this project's .env, that you don't need to open the file, and that their client may need a restart. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/";
+const nextStepElsewhere = (envPath: string) =>
+  `If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from ${envPath}, that you don't need to open the file, and that their client may need a restart. In the config from the setup page, set SMARTERWEATHER_ENV_FILE to that path, in place of any envFile. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/`;
 const readKey = (envPath: string) =>
   String.raw`KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\(sw_.*\)$/\1/p' '${envPath}')"; `;
 const consume = (envPath: string) =>
@@ -253,6 +255,24 @@ describe('runTrialCli', () => {
     } else {
       expect(run.stdout.at(-2)).toMatch(/^warning The key is saved in /);
       expect(run.stdout.at(-1)).toBe(`next_step ${NEXT_STEP}`);
+    }
+    expect(KEY_LEAK_RE.test(run.stdout.join('\n'))).toBe(false);
+  });
+
+  it.each([
+    ['another file, plain', 'keys/sw.env', false],
+    ['another file, --json', 'keys/sw.env', true],
+    ['a path that is ./.env, plain', 'keys/../.env', false],
+    ['a path that is ./.env, --json', 'keys/../.env', true],
+  ])('SMARTERWEATHER_ENV_FILE set to %s: next_step names the file to read', async (_name, file, json) => {
+    const { run, deps } = trialRun(mintOk);
+    const envFile = `${run.dir}/${file}`;
+    expect(await runTrialCli({ ...deps, envFile }, { json, acceptTerms: true })).toBe(0);
+    const expected = file === 'keys/sw.env' ? nextStepElsewhere(envFile) : NEXT_STEP;
+    if (json) {
+      expect(Object.entries(JSON.parse(run.stdout[0])).at(-1)).toEqual(['next_step', expected]);
+    } else {
+      expect(run.stdout.at(-1)).toBe(`next_step ${expected}`);
     }
     expect(KEY_LEAK_RE.test(run.stdout.join('\n'))).toBe(false);
   });

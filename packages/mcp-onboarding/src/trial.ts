@@ -7,7 +7,7 @@ import {
   writeNewKey,
   type AlreadyConfigured,
 } from './sink.js';
-import { displayPrefix, readExistingKey } from './env.js';
+import { displayPrefix, readExistingKey, resolveEnvPath } from './env.js';
 import { solvePow } from './pow.js';
 
 const require = createRequire(import.meta.url);
@@ -150,8 +150,13 @@ export const TRIAL_CLAIM_NOTE =
   'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
 
 /** What an agent does next. Always the last line or key of a new trial key's output. */
-export const TRIAL_NEXT_STEP =
-  "If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from this project's .env, that you don't need to open the file, and that their client may need a restart. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/";
+export function trialNextStep(envPath: string, inProjectEnv: boolean): string {
+  const source = inProjectEnv ? "this project's .env" : envPath;
+  const config = inProjectEnv
+    ? ''
+    : ' In the config from the setup page, set SMARTERWEATHER_ENV_FILE to that path, in place of any envFile.';
+  return `If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from ${source}, that you don't need to open the file, and that their client may need a restart.${config} This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/`;
+}
 
 /** Reached only from startTrial, past its acceptance check. */
 async function mintTrial(deps: StartTrialDeps, envPath: string): Promise<StartTrialResult> {
@@ -242,7 +247,10 @@ async function mintTrial(deps: StartTrialDeps, envPath: string): Promise<StartTr
     if (typeof minted.claim_expires_at === 'string') result.claim_expires_at = minted.claim_expires_at;
     if (typeof minted.expires_at === 'string') result.expires_at = minted.expires_at;
     if (minted.limits !== undefined) result.limits = minted.limits;
-    return { ...result, next_step: TRIAL_NEXT_STEP };
+    // Compare paths: the CLI always passes the path it resolved as envFile.
+    const project = resolveEnvPath({ ...deps, envFile: undefined });
+    const inProjectEnv = project.ok && project.path === envPath;
+    return { ...result, next_step: trialNextStep(envPath, inProjectEnv) };
   } catch (err) {
     if ((err as Error).message.includes('already set')) {
       const again = readExistingKey(envPath);

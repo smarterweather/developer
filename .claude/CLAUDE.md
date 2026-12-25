@@ -38,7 +38,7 @@ Two surfaces, one platform:
 
 For code-generation work (the typical Claude Code task), default to REST.
 Suggest MCP only when the user is explicitly asking to wire weather into
-their own agent runtime.
+their own agent runtime, or after you create a trial key for them.
 
 ## Authentication — read this before writing any code
 
