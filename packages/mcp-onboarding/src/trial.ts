@@ -149,7 +149,7 @@ export function trialConsumeMcp(envPath: string): string {
 export const TRIAL_CLAIM_NOTE =
   'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
 
-/** What an agent does next. Always the last line or key of a success output. */
+/** What an agent does next. Always the last line or key of a new trial key's output. */
 export const TRIAL_NEXT_STEP =
   "If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from this project's .env, that you don't need to open the file, and that their client may need a restart. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/";
 
