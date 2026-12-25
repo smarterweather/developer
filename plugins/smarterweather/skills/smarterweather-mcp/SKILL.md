@@ -132,9 +132,10 @@ instead prompts for it once: use `type: "http"` with a `promptString`
 input marked `password: true` and `Bearer ${input:<id>}`. The entry
 goes under `servers` and the `promptString` in a top-level `inputs`
 array. Either way the key is never pasted into the file. Apps launched from the Dock or Start
-menu don't see shell exports, and an unset variable sends an empty
-`Bearer` header that fails with 401, so the stdio bridge stays the
-default for desktop hosts.
+menu don't see shell exports, so the stdio bridge stays the default for
+desktop hosts. An unset variable sends an empty `Bearer` header, which
+counts as no key: free tools answer, and `get_data` returns a price
+instead of data.
 
 <https://developers.smarterweather.com/mcp-server/setup/> has one-click
 Add to Cursor and Add to VS Code buttons and a button that copies the
@@ -156,6 +157,34 @@ Claude Code command.
   ```
 - Streamable HTTP + OAuth failing with "does not support dynamic client
   registration": use the stdio bridge instead for gated tools.
+
+## Call it now, without restarting your client
+
+<!-- generated:example mcp-call-now -->
+
+A client may need a restart before it loads a new MCP server. Until then, you can call the Weather MCP over HTTPS.
+
+`search_data` is free and needs no key. Ask in plain words, and it returns the `get_data` call to make:
+
+```bash
+curl -sS https://mcp.smarterweather.com \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_data","arguments":{"query":"active flood warnings"}}}'
+```
+
+`get_data` needs your key. This reads it from the project's `.env` without printing it:
+
+```bash
+[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^[^#A-Z_]*SMARTERWEATHER_API_KEY *=[^#a-z]*\(sw_[A-Za-z0-9_-]*\)*.*/\1/p' .env | tail -n 1)"
+curl -sS https://mcp.smarterweather.com \
+  -H "Authorization: Bearer ${SMARTERWEATHER_API_KEY:?set SMARTERWEATHER_API_KEY first, see developers.smarterweather.com/quickstart}" \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"Chicago, IL"}}}'
+```
+
+<!-- /generated -->
 
 ## Keyless access — x402 agentic payments
 

@@ -42,6 +42,10 @@ the key ([key handling](https://developers.smarterweather.com/agents/#key-handli
 trial key with no account and no browser step. It writes `.env` the same
 way.
 A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, `search_data`, `describe_data`, `get_context` and
+`get_status` use a separate shared limit first. They count toward the 10 a
+minute only when that is used up. `get_context` still counts toward the
+300.
 
 Keep the key only in `.env`, read it from the environment in code, and
 never echo it into chat, logs, or a commit. Use `sw_test_*` keys in CI.
@@ -59,7 +63,7 @@ Run this from the folder that holds `.env`. The first line reads
 a key you already exported.
 
 ```bash
-[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^\(export \)\{0,1\}SMARTERWEATHER_API_KEY=//p' .env | tail -n 1 | tr -d "\r\"' ")"
+[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^[^#A-Z_]*SMARTERWEATHER_API_KEY *=[^#a-z]*\(sw_[A-Za-z0-9_-]*\)*.*/\1/p' .env | tail -n 1)"
 curl -sS 'https://api.smarterweather.com/v1/weather?lat=42.3601&lon=-71.0589' \
   -H "Authorization: Bearer ${SMARTERWEATHER_API_KEY:?set SMARTERWEATHER_API_KEY first, see developers.smarterweather.com/quickstart}"
 ```
@@ -308,8 +312,12 @@ curl -sS -X POST 'https://clerk.smarterweather.com/oauth/device_authorization' \
 If your operator has accepted them, run
 `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`:
 `next_steps.trial.command` with the flag added. If not, stop and say that
-a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300. A person can claim the key later
-from the printed claim link. Without Node.js, follow the `trial` link's
+a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, `search_data`, `describe_data`, `get_context` and
+`get_status` use a separate shared limit first. They count toward the 10 a
+minute only when that is used up. `get_context` still counts toward the
+300. A person can claim the key later from the printed claim link.
+Without Node.js, follow the `trial` link's
 `description` above: solve the challenge, POST to `mint_endpoint`, and
 write only the `api_key` field to `.env`.
 

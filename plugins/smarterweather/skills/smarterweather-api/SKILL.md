@@ -57,7 +57,7 @@ Load it before the samples below run:
   already exported is kept):
 
 ```bash
-[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^\(export \)\{0,1\}SMARTERWEATHER_API_KEY=//p' .env | tail -n 1 | tr -d "\r\"' ")"
+[ -n "$SMARTERWEATHER_API_KEY" ] || export SMARTERWEATHER_API_KEY="$(sed -n 's/^[^#A-Z_]*SMARTERWEATHER_API_KEY *=[^#a-z]*\(sw_[A-Za-z0-9_-]*\)*.*/\1/p' .env | tail -n 1)"
 ```
 
 The key is a server-side secret: call the API from your backend, never

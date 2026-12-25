@@ -285,8 +285,8 @@ Limits depend on your plan and apply per key: a per-minute limit and a
 daily cap. Both count requests; billing counts credits. Every request
 your key makes counts, whatever its status, except requests to the
 health, status and deprecations endpoints (`/v1/health`, `/v1/status`
-and `/.well-known/deprecations`), which are not rate limited. Two more
-exceptions:
+and `/.well-known/deprecations`), which are not rate limited. Three
+more exceptions:
 
 - A request rejected with a `429` uses nothing. A per-minute `429` does
   not use a daily request, and a daily-cap `429` does not use the
@@ -294,6 +294,10 @@ exceptions:
 - A trial key's `403` `trial-route-not-allowed` on a route the API
   serves gets its per-minute token back. That refund is itself
   rate-limited per route.
+- On the Weather MCP, a trial key's `search_data`, `describe_data`,
+  `get_context` and `get_status` calls use a separate shared limit
+  first. They count toward the key's per-minute limit only when that is
+  used up.
 
 The Free plan also has monthly credits per account, shared by all of
 the account's keys (test keys too) across REST and MCP. Once the account
@@ -436,7 +440,11 @@ still have settled: check your wallet before paying again.
   over its limit (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
-  REST names. On a trial key, a served, failed or `trial-ended` result also
+  REST names. On a trial key, `search_data`, `describe_data`,
+  `get_context` and `get_status` results carry these values only when the
+  call was checked against the key's own limit.
+
+  On a trial key, a served, failed or `trial-ended` result also
   carries `X-Trial-Calls-Remaining` and `X-Trial-Expires-At`. They are
   absent on `rate-limit-exceeded`, `trial-route-not-allowed`,
   `unauthorized` and the `service-unavailable` answered while trial
