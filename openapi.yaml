@@ -5298,7 +5298,14 @@ paths:
         `entitlement_required` are reserved. A read that failed upstream,
         or was cut short before it returned any frame of the window,
         answers `503` `service-unavailable` with `Retry-After`, never
-        `unavailable`. `freshness_status` is the product's, as on
+        `unavailable`. With `stats` or `windows`, data found to have failed
+        to load, for any product or location, answers the same `503`, never
+        a result over the rest. `truncated` is not that: it marks data that
+        loaded and was cut by `limit`, or a result whose `notes` say it
+        covers part of the window. The exception is a `path` on
+        `POST /v1/series/batch`, where `truncated` also marks data that did
+        not load.
+        `freshness_status` is the product's, as on
         `GET /v1/catalog?include=freshness`: it says whether the product's
         newest data is on time, not how old this answer's run is.
         `data_age_seconds` on a forecast is the age of the run the values
@@ -5473,7 +5480,9 @@ paths:
         route, and an unknown field is a `400`. A read that failed
         upstream, or was cut short before it returned any frame, at any
         location answers `503` `service-unavailable` with `Retry-After`,
-        never `unavailable`.
+        never `unavailable`; with `stats` or `windows`, so does data found
+        to have failed to load, for any product or location, never a result
+        over the rest.
 
         **Experimental** (`x-stability: experimental`), as
         `GET /v1/series`.
