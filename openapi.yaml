@@ -14557,8 +14557,8 @@ components:
           description: |
             Time-of-day-aware summary of current conditions. Weaves in, when
             available, a category- and time-aware alert cue (e.g. "Elevated
-            fire-weather conditions through 1 AM."), imminent-precip nowcast, an
-            optional plain-language cue from an overlapping SPC Mesoscale
+            fire-weather conditions until 1 AM Saturday."), imminent-precip
+            nowcast, an optional plain-language cue from an overlapping SPC Mesoscale
             Discussion (truncated enrichment summary; not a second LLM call),
             the current observation, the next-few-hours trend, and a time-aware
             high/low (today's high during the day; tonight's low and tomorrow's
