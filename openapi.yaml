@@ -10253,9 +10253,9 @@ components:
             combined with the forecast for the hours left. On the
             `relative_day: -1` overnight row, whose daytime is past, it is that
             date's observed maximum when that covers every hour of the day but
-            at most one and is not below `low`, the larger of it and the
-            forecast cycle's when more hours are missing, else the forecast
-            cycle's when it still carries one. Null when no source carries the
+            at most one, the larger of it and the forecast cycle's when more
+            hours are missing, else the forecast cycle's when it still carries
+            one. Null when no source carries the
             value, and on today's row before 18:00 local when only the
             observation is available and the forecast hours left do not reach
             the afternoon (a morning maximum is not the day's). It is never
@@ -10264,15 +10264,17 @@ components:
           type: [number, "null"]
           format: double
           description: |
-            Overnight minimum temperature for `date`: the lower of the
-            morning-of-`date` and night-after-`date` minima where the source
-            carries both. The source decides the exact hours (NBM MinT
-            periods, or hourly minima over those night hours); it is not
-            bounded by the row's 06:00-06:00 window. Null when no source
-            carries a minimum for the date (for example past the forecast's
-            minimum-temperature horizon): it is never estimated from `high`.
-            Reported on the `relative_day: -1` row whenever a source carries
-            it, since that row's remaining overnight hours are still ahead.
+            Forecast minimum temperature of the night that starts on the
+            evening of `date` and ends the next morning. `night.temperature`
+            is the same value. It is a night low, not the calendar-day
+            minimum: the low of the morning of `date` is on the row before.
+            It comes from the daily forecast product, or from the hourly
+            forecast between 19:00 and 08:00 local standard time when no daily
+            product has that night or when it is more than 1 °C (1.8 °F)
+            colder than the daily product, and is not bounded by the row's
+            06:00-06:00 window. Null when no source covers that night. It is
+            never taken from another night or estimated from `high`. On the
+            `relative_day: -1` row it is the low of the night in progress.
         conditions:
           type: string
         icon:
@@ -10395,6 +10397,13 @@ components:
         feels_like_low:
           type: [number, "null"]
           format: double
+          description: |
+            Minimum feels-like temperature of the night that starts on the
+            evening of `date`, the night `low` is for, from the hourly
+            forecast between 19:00 and 08:00 local standard time. Null or
+            absent when the hourly forecast does not cover that night, and on
+            rows past the hours in `hourly_hours`. For the night in progress
+            it covers only the hours from now on.
         solar_radiation_max:
           type: [number, "null"]
           format: double
@@ -10513,6 +10522,8 @@ components:
         stamped 00Z and 12Z UTC on each date; a row's fields aggregate the
         rows stamped with its `date` (the UTC date, as for every daily field),
         `*_avg` fields as their mean and `*_max` fields as their maximum.
+        The exception is `temperature_min_stddev`, which reads the row
+        stamped with the next date.
       properties:
         temperature_stddev_avg:
           type: [number, "null"]
@@ -10559,9 +10570,9 @@ components:
             Ensemble spread around `low`: NBM's standard deviation of the
             daily minimum temperature, in the requested temperature unit
             (offset-free). Present only when `low` is NBM's native daily
-            minimum, read from the same stored row (the following morning's
-            minimum when that one sets `low`); absent when `low` comes from
-            another source or was adjusted.
+            minimum, read from the same stored row (the one stamped on the
+            UTC date after `date`, which holds the night of `date`); absent
+            when `low` comes from another source or was adjusted.
             Catalog: `temperature_2m_min_stddev` on `nbm_daily_temps` / `nbm_daily_temps_ak` / `nbm_daily_temps_hi`.
         visibility_prob_below_1mi_max:
           type: [number, "null"]
