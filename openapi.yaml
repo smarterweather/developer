@@ -5263,9 +5263,14 @@ paths:
         `entitlement_required` are reserved. A read that failed upstream,
         or was cut short before it returned any frame of the window,
         answers `503` `service-unavailable` with `Retry-After`, never
-        `unavailable`. `data_age_seconds` and
-        `freshness_status` match `GET /v1/catalog?include=freshness`; with
-        `run`, both describe the pinned run (its age, and `fresh` or
+        `unavailable`. `freshness_status` is the product's, as on
+        `GET /v1/catalog?include=freshness`: it says whether the product's
+        newest data is on time, not how old this answer's run is.
+        `data_age_seconds` on a forecast is the age of the run the values
+        come from, which is older than the catalog's `latest_run` wherever the
+        newest run does not hold the values asked; on any other product it
+        matches the catalog. With `run`, both describe the pinned run (its
+        age, and `fresh` or
         `stale` against the product's freshness budget; a product tracked
         in several stores uses the strictest). `meta.timezone` is the
         location's IANA zone (null when it cannot be resolved in time, or
@@ -6184,8 +6189,8 @@ paths:
         `percent`; there is no `units` word), `run` on a forecast product
         or `runs` (each value's own revision time, aligned with `times`)
         on an analysis one, `data_age_seconds` and `freshness_status` (the
-        product's latest data, or the pinned `run`, as on `GET /v1/series`;
-        null while the product's freshness is not tracked) and
+        product's latest data, or the pinned `run`; null while the
+        product's freshness is not tracked) and
         `meta.timezone` (`UTC`). `status` is `ok`, `partial`
         (a variable's values are missing from the answer: null, with a
         note), `unavailable` (no values in the window, or none stored yet,
@@ -15961,7 +15966,12 @@ components:
                 description: The last valid time it serves (UTC, inclusive).
         data_age_seconds:
           type: [integer, "null"]
-          description: Age of the product's latest data (or of the pinned `run`), null when unknown.
+          description: >-
+            Age in seconds. On a forecast product: the age of the model run
+            the values come from, which is `run`, or the newest of `runs`
+            where the frames mix runs. On any other product, and where a
+            forecast element names no run: the age of the product's latest
+            data. With `groups`: the oldest group's age. Null when unknown.
         freshness_status:
           type: [string, "null"]
           enum: [fresh, stale, missing, null]
