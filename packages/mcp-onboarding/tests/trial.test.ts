@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { solvePow } from '../src/pow.js';
 import {
@@ -11,6 +12,7 @@ import {
   TERMS_URL,
   trialConsume,
   trialConsumeMcp,
+  trialNextStep,
 } from '../src/trial.js';
 
 const FAKE = `sw_live_${'cd'.repeat(20)}`;
@@ -237,6 +239,46 @@ describe('startTrialTool', () => {
     expect(result).not.toHaveProperty('claim_note');
     expect(JSON.stringify(result).includes(FAKE)).toBe(false);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
+  });
+
+  it.each([
+    ["the host's project folder", undefined],
+    ['another file', 'keys/sw.env'],
+  ])('puts next_step after every optional field, key in %s', async (_name, file) => {
+    resetStartTrialLock();
+    const dir = mkdtempSync(join(tmpdir(), 'sw-onboarding-tool-'));
+    const envFile = file && join(dir, file);
+    const envPath = envFile ?? join(dir, '.env');
+    const result = await startTrialTool(
+      { accept_terms: true },
+      {
+        cwd: '/',
+        rootUris: envFile ? [] : [pathToFileURL(dir).href],
+        envFile,
+        homedir: '/Users/nobody',
+        fetchImpl: async (input) => {
+          if (String(input).endsWith('/challenge')) {
+            return jsonResponse(200, { challenge_token: TOKEN, difficulty_bits: BITS });
+          }
+          mkdirSync(join(envPath, '../.gitignore'), { recursive: true }); // breaks after the pre-mint check: adds a warning
+          return jsonResponse(200, {
+            api_key: FAKE,
+            claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
+            claim_expires_at: '2099-01-08T00:00:00Z',
+            expires_at: '2099-01-01T00:00:00Z',
+            limits: { requests: 1 },
+          });
+        },
+      },
+    );
+    expect(Object.keys(result)).toEqual(
+      expect.arrayContaining(['warning', 'claim_url', 'claim_expires_at', 'expires_at', 'limits']),
+    );
+    expect(Object.entries(result).at(-1)).toEqual([
+      'next_step',
+      trialNextStep(envPath, envFile === undefined),
+    ]);
+    expect(JSON.stringify(result).includes(FAKE)).toBe(false);
   });
 });
 

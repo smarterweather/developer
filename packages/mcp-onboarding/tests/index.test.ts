@@ -91,6 +91,7 @@ describe('entry point: trial', () => {
     expect(code).toBe(0);
     expect(mintBodies).toMatchObject([{ accept_terms: true }]);
     expect(readFileSync(envFile, 'utf8')).toContain(FAKE);
+    expect(output.trimEnd().split('\n').at(-1)).toContain(`reads the key from ${envFile},`);
     expect(KEY_LEAK_RE.test(output)).toBe(false);
   });
 

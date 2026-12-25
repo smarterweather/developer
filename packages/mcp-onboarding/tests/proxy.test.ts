@@ -72,6 +72,9 @@ describe('json-rpc proxy', () => {
     const { result } = JSON.parse(line);
     expect(result.structuredContent.status).toBe(status);
     expect(result).not.toHaveProperty('isError');
+    if (status === 'ok') {
+      expect(Object.keys(JSON.parse(result.content[0].text)).at(-1)).toBe('next_step');
+    }
     expect(sent).toBe(requests);
     expect(existsSync(join(dir, '.env'))).toBe(status === 'ok');
     expect(KEY_LEAK_RE.test(line)).toBe(false);
