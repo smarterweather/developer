@@ -5142,6 +5142,30 @@ paths:
         temperature is a difference (`delta_C`, `delta_F`, `K`) and the
         counts are labelled `count`.
 
+        One request's `stats` may ask for at most 2,500,000 values, counted
+        before any weather is read: places x variables x stats x (steps +
+        16), summed over the products. Places are locations or areas (every id of
+        `area[feature_ids]`). Steps is the window divided by `step`, rounded
+        up, plus one, as both ends count; it is 1 without `step`, with `at`
+        and for an `analysis` with no time word. The window is cut at how
+        far the product goes, ahead or back: at now plus its catalog
+        `time.horizon` (an `analysis` with none ends at now), and at now
+        less its `time.history`, never before `time.history_start`. An
+        `hours` window counts its hours, whatever the time of day, and a
+        pinned `run` counts whole, to its cycle's horizon (`time.cycles`,
+        else `time.horizon`). Over an area (a bbox, `area.geometry` or
+        `area[product]`) the count is 3 times that: each value and its lower
+        and upper bound. Dates count as local days, at the UTC offset where
+        the cut window is longest: a whole hour from -10 to -4, or from -12
+        to 12 for a product whose catalog `coverage[]` names a non-land
+        token. With `degree_days`, a day's maximum or minimum also counts
+        the other one if that is not selected. A product whose steps widen
+        with lead (catalog `time.max_step`) returns fewer values than it
+        counts. The count is the same in all `units`. Past the limit the
+        request is a `400` `too_many_values` with the count in `values` and
+        the limit in `max_values`: use a coarser `step`, a shorter window,
+        or fewer stats, variables or places.
+
         ### Sort
 
         `sort` ranks a product's cells by one key its catalog `query.sort`
@@ -5308,8 +5332,8 @@ paths:
         A data-level `400` or `404` is an RFC 9457 problem with a `reason`
         and the members that correct it: `valid_values`, `did_you_mean`,
         `unsupported_word`, `unknown_property`, `time_hint`, the counts of
-        `area_too_large` and `too_many_elements`, and `suggested_call`, the
-        corrected request on this route.
+        `area_too_large`, `too_many_elements` and `too_many_values`, and
+        `suggested_call`, the corrected request on this route.
 
         ### Auth and cost
 
@@ -5429,7 +5453,9 @@ paths:
         a one-member MultiPolygon) of at most 10,000 vertices, or a `path`
         (`SeriesPath`: a trajectory sampled at each ETA, one element per
         (select, departure), each with its `path` echo). Elements
-        (products x locations, or products x departures) are at most 100.
+        (products x locations, or products x departures) are at most 100,
+        and the values `stats` asks for at most 2,500,000, over all the
+        locations (`too_many_values`; see Operators on `GET /v1/series`).
         Elements come back location-major in request order, each echoing
         its location's `label`. Every rule of `GET /v1/series` applies;
         `points`, top-level `lat`/`lon` and `at` are not words of this
@@ -8129,9 +8155,9 @@ components:
             `unknown_product`, `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
-            `too_many_elements`, `outside_time_range`, `run_not_held` (a
-            pinned `run` older than its product holds, or later than now;
-            `valid_values` lists the held runs; on
+            `too_many_elements`, `too_many_values`, `outside_time_range`,
+            `run_not_held` (a pinned `run` older than its product holds, or
+            later than now; `valid_values` lists the held runs; on
             `GET /v1/soundings/model`, a `404` with no `valid_values` that
             also covers a held run that does not reach `at`, with a
             `suggested_call` that drops `run` unless `at` is past the hold
@@ -8178,6 +8204,12 @@ components:
           type: integer
         max_elements:
           type: integer
+        values:
+          type: integer
+          description: With `too_many_values`, the values the request's `stats` ask for.
+        max_values:
+          type: integer
+          description: With `too_many_values`, the most one request's `stats` may ask for.
         hint:
           type: string
         suggested_call:
