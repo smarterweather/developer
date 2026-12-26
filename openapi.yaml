@@ -18052,6 +18052,13 @@ components:
         raised limit takes effect within about a minute. No `RateLimit-*`
         headers are sent.
 
+        On the Developer and Professional plans, an account's test keys
+        share monthly credits of their own. Once they are used, a test key
+        is refused here the same way until the 1st at 00:00 UTC. That
+        refusal's `detail` names the test keys, and `next_steps` recommends
+        `get_key`: use a live key. Live keys are not affected, and the test
+        key's alert reads answer on the Free terms below.
+
         Alerts are never refused at the monthly credits or the daily cap,
         on any plan. On Free an alert read (`/v1/alerts`,
         `/v1/alerts/{id}`, `/v1/features/nws_alerts`) costs no credits and

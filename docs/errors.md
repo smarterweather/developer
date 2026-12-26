@@ -228,7 +228,7 @@ human does open it.
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. An MCP keyless wallet limit carries no `next_steps`. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. Or, on the Developer and Professional plans, the account's test keys used their monthly credits (MCP `reason` `monthly_exceeded`). `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. At the test-key limit both recommend `next_steps.get_key`. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
 | <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on every `/v1` route that takes a body). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
@@ -314,11 +314,18 @@ A paid account at its on-demand spending limit gets the same `429` on a
 request that costs credits. `next_steps.upgrade` is the Billing page,
 where you raise the limit. Requests start again about a minute after you
 raise it, or when the billing period renews, so `Retry-After` is one
-minute. Test keys keep working. Until then, requests that cost 0 credits
-stay open, and alerts answer as on the Free plan: at 0 credits, within
-the Free plan's daily alert limit per key. An MCP `get_data` call that
-selects alerts and other data returns the alerts and counts against that
-alert limit instead of the daily cap.
+minute. Test keys keep working, within their own monthly credits. Until
+then, requests that cost 0 credits stay open, and alerts answer as on the
+Free plan: at 0 credits, within the Free plan's daily alert limit per key.
+An MCP `get_data` call that selects alerts and other data returns the
+alerts and counts against that alert limit instead of the daily cap.
+
+On the Developer and Professional plans, the account's test keys share
+monthly credits of their own, as many as the Free plan has. Once they are
+used, a test key's request that costs credits returns the same `429` until
+the 1st at 00:00 UTC. Live keys are not affected. Requests that cost 0
+credits stay open, and alerts, alone or with other data, answer as they do
+at the on-demand spending limit.
 
 Alerts are never refused at the monthly credits or the daily cap, on any
 plan. An alert read is `/v1/alerts`, `/v1/alerts/{id}`,
@@ -329,12 +336,12 @@ on an alert read the `RateLimit-Daily-*` headers show that limit. Past
 it, an alert read returns `429` `rate-limit-exceeded` until 00:00 UTC
 (MCP `reason` `alerts_daily_exceeded`). On a paid plan an alert read
 costs what any read of its shape costs and has no daily limit, unless
-the account is at its on-demand spending limit. The per-minute limit
-applies to alert reads as to every request. After the
-Free credits are used, an MCP `get_data` call that selects alerts and
-other data returns the alerts and marks each other element
-`monthly_exceeded`, with the plans link in its `notes`. Such a call still
-counts against the daily cap, so once the cap is reached it is refused
+the account is at its on-demand spending limit or the key is a test key
+past its monthly credits. The per-minute limit applies to alert reads as
+to every request. After the Free credits are used, an MCP `get_data` call
+that selects alerts and other data returns the alerts and marks each other
+element `monthly_exceeded`, with the plans link in its `notes`. Such a call
+still counts against the daily cap, so once the cap is reached it is refused
 whole, alerts included: send alerts on their own to keep getting them.
 The alert limit is counted on REST and MCP separately, and on REST by
 each server, so a key can sometimes make a few more alert reads in a day
