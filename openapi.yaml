@@ -60,9 +60,12 @@ info:
     `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and
     `RateLimit-Policy` headers, plus `RateLimit-Daily-Limit`,
     `RateLimit-Daily-Remaining` and `RateLimit-Daily-Reset` for keys with a
-    daily quota. Exceeding the rate limit returns `429 Too Many Requests` with a
-    `Retry-After` header. See individual operation responses for header
-    definitions.
+    daily quota. A response sent before the per-minute limit is checked
+    carries none of them: a `401`, a `403` for a missing scope, a `503`
+    before the key is checked or because it could not be checked, or a `429`
+    for used-up monthly credits or the on-demand spending limit. Exceeding
+    the rate limit returns `429 Too Many Requests` with a `Retry-After`
+    header. See individual operation responses for header definitions.
 
     ## Query parameters
 
@@ -262,8 +265,7 @@ paths:
         data catalog: its family, kind, cadence, coverage, horizon,
         stability, cost class, entitlement and source attribution, sorted by
         `id`. `GET /v1/catalog/{product_id}` adds a product's variables and
-        retrieval fields. Field names match the MCP `list_datasets` and
-        `describe_dataset` tools.
+        retrieval fields.
 
         ### Completeness and paging
 
@@ -303,6 +305,7 @@ paths:
       tags: [Meta]
       security:
         - bearerAuth: []
+      x-example-request: {}
       parameters:
         - $ref: '#/components/parameters/CatalogIncludeQuery'
       responses:
@@ -347,6 +350,8 @@ paths:
           $ref: '#/components/responses/Problem429'
         '500':
           $ref: '#/components/responses/Problem500'
+        '503':
+          $ref: '#/components/responses/Problem503'
 
   /v1/catalog/{product_id}:
     get:
@@ -368,16 +373,19 @@ paths:
       tags: [Meta]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: nbm
       parameters:
         - name: product_id
           in: path
           required: true
-          description: Catalog product id, e.g. `nbm_conus` or `mrms_qpe_24h_pass2_conus`.
+          description: Catalog product id, e.g. `nbm` or `mrms_qpe_24h_pass2_conus`.
           schema:
             type: string
             minLength: 1
             maxLength: 128
-          example: nbm_conus
+          example: nbm
         - $ref: '#/components/parameters/CatalogIncludeQuery'
         - name: view
           in: query
@@ -435,7 +443,10 @@ paths:
         '304':
           $ref: '#/components/responses/CatalogNotModified'
         '400':
-          description: A `view` other than `detailed` or `concise`, or an empty `variables`.
+          description: |
+            A `view` other than `detailed` or `concise`, an empty
+            `variables`, or an id that is now part of another product
+            (`reason: superseded_product`; `did_you_mean` names it).
           content:
             application/problem+json:
               schema:
@@ -456,6 +467,8 @@ paths:
           $ref: '#/components/responses/Problem429'
         '500':
           $ref: '#/components/responses/Problem500'
+        '503':
+          $ref: '#/components/responses/Problem503'
 
   /v1/weather:
     get:
@@ -591,6 +604,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -667,7 +684,7 @@ paths:
       description: |
         Multi-location form of `GET /v1/weather`. Accepts a JSON body with
         an array of up to 25 locations and returns one weather result
-        per input, preserving order.
+        per input, preserving order. A body over 1 MiB returns `413`.
 
         ### Locations
 
@@ -747,6 +764,8 @@ paths:
           $ref: '#/components/responses/Problem401'
         '403':
           $ref: '#/components/responses/Problem403'
+        '413':
+          $ref: '#/components/responses/Problem413'
         '429':
           $ref: '#/components/responses/Problem429'
         '402':
@@ -900,8 +919,13 @@ paths:
         time budget, answers `422` (send a shorter route); alerts that
         change while they are read answer `503` with `Retry-After`.
 
-        An alert counts while its window, from `onset` to `expiration`,
-        overlaps the time from `enter_time` to `exit_time`. An alert the
+        An alert counts while its window overlaps the time from `enter_time`
+        to `exit_time`. The window starts at `onset` and ends at `ends`. With
+        a null `ends`, an alert whose `active_until` is null (in effect until
+        further notice) or left out has no end and counts whenever you reach
+        it after `onset`; any other ends when its message expires, so a
+        statement that expires before you reach it is not listed, even when
+        its text describes later weather. An alert the
         path crosses twice is listed twice with the same `id`; fetch its
         text with `GET /v1/alerts/{id}`. `alert_minutes` is the wall-clock
         time spent inside any listed alert while it is in effect, a wait
@@ -988,6 +1012,15 @@ paths:
             schema:
               $ref: '#/components/schemas/RouteWeatherRequest'
             examples:
+              chicagoToDenverNow:
+                value:
+                  geometry:
+                    type: LineString
+                    coordinates:
+                      - [-87.6298, 41.8781]
+                      - [-93.6091, 41.5868]
+                      - [-96.7026, 40.8136]
+                      - [-104.9903, 39.7392]
               chicagoToDenver:
                 summary: A drive with three departures two hours apart.
                 value:
@@ -1117,6 +1150,10 @@ paths:
       tags: [Alerts]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.88
+          lon: -87.63
       parameters:
         - name: lat
           in: query
@@ -1433,6 +1470,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: heatrisk_day1_conus
       parameters:
         - name: product_id
           in: path
@@ -1599,6 +1639,18 @@ paths:
                   items:
                     type: string
                   description: Optional civic class filter.
+            examples:
+              schoolsAndHospitals:
+                value:
+                  geometry:
+                    type: Polygon
+                    coordinates:
+                      - - [-97.55, 35.3]
+                        - [-97.4, 35.3]
+                        - [-97.4, 35.4]
+                        - [-97.55, 35.4]
+                        - [-97.55, 35.3]
+                  classes: [school, hospital]
       responses:
         '200':
           description: Civic POI counts and up to 50 features.
@@ -1709,6 +1761,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          site: LOT
       parameters:
         - name: site
           in: query
@@ -1810,6 +1865,9 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          station: KORD
       parameters:
         - name: station
           in: query
@@ -1914,6 +1972,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -1998,6 +2060,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 27.95
+          lon: -82.46
       parameters:
         - name: lat
           in: query
@@ -2094,6 +2160,9 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          station: '72469'
       parameters:
         - name: station
           in: query
@@ -2220,6 +2289,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -2399,6 +2472,10 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -2566,6 +2643,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 6
       parameters:
         - name: hours
           in: query
@@ -2684,6 +2764,10 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: hail_index
+          site: TLX
       parameters:
         - name: product
           in: query
@@ -2970,6 +3054,10 @@ paths:
       tags: [Guidance]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product_type: AFD
+          wfo: LOT
       parameters:
         - name: product_type
           in: query
@@ -3237,6 +3325,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 24
       parameters:
         - name: kind
           in: query
@@ -3402,6 +3493,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 24
       parameters:
         - name: hours
           in: query
@@ -3563,6 +3657,9 @@ paths:
       tags: [Climate]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          wfo: ORD
       parameters:
         - name: hours
           in: query
@@ -3701,6 +3798,10 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.8781
+          lon: -87.6298
       parameters:
         - name: lat
           in: query
@@ -3816,6 +3917,9 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          input: Chic
       parameters:
         - name: input
           in: query
@@ -3998,6 +4102,9 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          zip: '60601'
       parameters:
         - name: city
           in: query
@@ -4181,6 +4288,11 @@ paths:
       tags: [Agriculture]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
+          crop: corn
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4373,6 +4485,10 @@ paths:
       tags: [Climate]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4486,6 +4602,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4721,6 +4841,12 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: sport_rsm_0_2m_pct_conus
+          var: soil_moisture_percentile_0_200cm
+          lat: 41.9
+          lon: -93.6
       parameters:
         - name: product
           in: query
@@ -4853,6 +4979,8 @@ paths:
           $ref: '#/components/responses/Problem500'
         '502':
           $ref: '#/components/responses/Problem502'
+        '503':
+          $ref: '#/components/responses/Problem503'
         '504':
           $ref: '#/components/responses/Problem504'
 
@@ -4864,10 +4992,11 @@ paths:
       description: |
         Returns the time series of one or more data catalog products at one
         location, or their statistics over an area: the public,
-        catalog-governed door to stored model and analysis data. Any `grid` or `snapshot` product that
-        `GET /v1/catalog` lists qualifies, for example `hrrr_surface`,
-        `nbm_conus`, `gfs_surface`, `rtma_conus`, `mrms_qpe_01h_pass2_conus`
-        or `astro`. Variables are named by their catalog `standard_name`.
+        catalog-governed door to stored model and analysis data. Any `grid`
+        or `snapshot` product that `GET /v1/catalog` lists qualifies, for
+        example `hrrr`, `nbm`, `gfs`, `rtma_conus`,
+        `mrms_qpe_01h_pass2_conus` or `astro`. Variables are named by
+        their catalog `standard_name`.
 
         **Experimental** (`x-stability: experimental`): excluded from the
         90-day breaking-change commitment while the grammar settles. `units`
@@ -4875,11 +5004,13 @@ paths:
 
         ### Selection
 
-        `product` with `var` (repeatable; omit `var` for every variable of
-        the product), or `select` tokens (repeatable or comma-joined, at
-        most 25) to read several products:
+        `product` with `var` (repeatable; omit `var` for what `product:*`
+        reads), or `select` tokens (repeatable or comma-joined, at most 25)
+        to read several products:
 
-        - `product:variable`, or `product:*` for every variable;
+        - `product:variable`, or `product:*` for every variable except
+          those of kind `member`, which are read only by name (a product
+          with no other variables answers them);
         - a bare `standard_name`, resolved in each location's domain to
           the catalog's product of record (`resolution` in the catalog):
           the explicit role; else a forecast over an analysis (an analysis
@@ -4891,6 +5022,15 @@ paths:
           ever a forecast. Over one window the two stitch at now: the
           observed element ends at now and the forecast element starts
           there.
+
+        A variable of kind `member` stands for every member of an ensemble.
+        One token reads them all, and the answer has one series per member
+        at each place, keyed `<standard_name>_mNN`, numbered from `_m01` up
+        to the variable's `ensemble.members` (`snowfall_10to1_6h_m01` to
+        `snowfall_10to1_6h_m50`). `stats` reduce each member by itself, and
+        a threshold is stated once, under the variable's own name. One
+        member cannot be selected alone. It takes no `where`, `windows`,
+        `sort`, `bbox`, `area` or `path`. `/v1/point` does not serve it.
 
         Each element names the product it read. Tokens that resolve to one
         product share its element. In a batch a bare token can resolve to
@@ -4917,19 +5057,20 @@ paths:
           initialization time. Rolling windows are rounded out so the
           frame covering now is included: a forecast starts at now floored
           to the product's catalog `step` (the UTC day for a daily product
-          such as `nbm_daily_temps`, the last 00/06/12/18Z for a 6-hourly
-          model such as `aifs_single_surface`, the last 5-minute mark for
+          such as `nbm_daily`, the last 00/06/12/18Z for a 6-hourly
+          model such as `aifs_single`, the last 5-minute mark for
           the `PT5M` nowcast, the hour for an hourly model), an analysis
           at now less `hours` rounded down to 5 minutes, and both end
           rounded up to 5 minutes. A daily product whose catalog
           `time.day` is `local` (it files each place's local calendar day
-          under that date, as `nbm_daily_temps` and `astro` do) keeps each
-          location's local days instead: a forecast from the start of the
-          location's local today (so its first frame can fall on the
-          previous UTC date: at 15:00 in Honolulu, 01:00Z the next day,
-          today's high and tonight's low are both in a 24 h read), an
-          analysis the local days that start in its look-back. A location
-          whose timezone is not known keeps the window above, and the
+          under that date, as `gfs_daily` and `astro` do), or a group of
+          one whose `overrides` say so (`nbm_daily`'s temperatures and
+          nice-day score), keeps each location's local days instead: a
+          forecast from the start of the location's local today (so its
+          first frame can fall on the previous UTC date: at 15:00 in
+          Honolulu, 01:00Z the next day, today's high and tonight's low
+          are both in a 24 h read), an analysis the local days that start
+          in its look-back. A location whose timezone is not known keeps the window above, and the
           response is `Cache-Control: no-store`. With `stats`, the
           reduction covers the same local days.
         - `start` and `end` (RFC 3339, at most 16 days apart), applied
@@ -4947,11 +5088,11 @@ paths:
 
         A `static` product (catalog `time.axis` `none`) has one value a
         cell: `times` holds its vintage, the UTC date its values are as of,
-        and `step` changes nothing. Select it with weather and any time
-        word or `run` is the weather's, refused when no weather product
-        selected can answer it; alone, a time word, `run` or `windows` is
-        a `400` (`unsupported_word`, with a `suggested_call` that drops
-        it).
+        and with `stats`, `step` changes nothing. Select it with weather and
+        any time word or `run` is the weather's, refused when no weather
+        product selected can answer it; alone, a time word, `run` or
+        `windows` is a `400` (`unsupported_word`, with a `suggested_call`
+        that drops it).
 
         A product with no `product_type`, or a `climatology` such as
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
@@ -5021,7 +5162,11 @@ paths:
           `step` bucket. `degree_days` sums per local day (`step` `P1D` or
           none) from the day's max and min, or from a daily max and min
           pair of the product: selecting one side reads its partner too,
-          and a daily extreme without one is a `400`. `sum` and `mean` over a total since
+          and a daily extreme without one is a `400`. Each pair is read as
+          its own day, whatever else is selected, and answers once: under
+          the maximum when it is selected, else under the minimum. In an
+          `ok` element the `degree_days` of a pair or variable without
+          data in the window are null. `sum` and `mean` over a total since
           the model run started are a `400` naming the product's period
           totals and the domain's accumulation products. `change` (a total
           since the model run started only) is its growth over the window:
@@ -5042,9 +5187,13 @@ paths:
           in the bucket (or none passing `where`) is left out. It is legal where its parts
           are: its time reducer, and `percentile` or `count_above` /
           `count_below`.
-        - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, never finer than
-          the product's frames; needs `stats`. `P1D` buckets are the
-          location's local days.
+        - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, the bucket size
+          for `stats`, never finer than the product's frames. `P1D` buckets
+          are the location's local days. Without `stats` it is a `400`, with
+          one exception: at a point, at `locations`, or on a path with no
+          feature product and no other word a path refuses, when every
+          selected variable's catalog `period` is at least the step. It is
+          then not applied, and a note says so. A path takes no `stats`.
         - `where`: `<standard_name> <op> <value>`, op one of
           `== != > >= < <= in` (`in` takes a comma list), repeatable. Each
           names a variable every selected product selects (a `400`
@@ -5129,7 +5278,8 @@ paths:
         `windows` reduce the whole window, read in 16-day parts split at
         a local midnight and merged; a `percentile` or `per_cell` token
         without `step` over a longer window covers its first 16 days, with
-        a note. They are
+        a note, or the rest of it for a variable with no value in them.
+        They are
         computed in the location's timezone: when it cannot be resolved
         the request is a retryable `503` (`timezone_unavailable`). A light
         filter where sunrise and sunset are unavailable is a `400`
@@ -5141,6 +5291,31 @@ paths:
         are in the request units: a `degree_days` or a `sum` of a
         temperature is a difference (`delta_C`, `delta_F`, `K`) and the
         counts are labelled `count`.
+
+        One request's `stats` may ask for at most 2,500,000 values, counted
+        before any weather is read: places x variables x stats x (steps +
+        16), summed over the products. A `member` variable counts as its
+        `ensemble.members` variables. Places are locations or areas (every id of
+        `area[feature_ids]`). Steps is the window divided by `step`, rounded
+        up, plus one, as both ends count; it is 1 without `step`, with `at`
+        and for an `analysis` with no time word. The window is cut at how
+        far the product goes, ahead or back: at now plus its catalog
+        `time.horizon` (an `analysis` with none ends at now), and at now
+        less its `time.history`, never before `time.history_start`. An
+        `hours` window counts its hours, whatever the time of day, and a
+        pinned `run` counts whole, to its cycle's horizon (`time.cycles`,
+        else `time.horizon`). Over an area (a bbox, `area.geometry` or
+        `area[product]`) the count is 3 times that: each value and its lower
+        and upper bound. Dates count as local days, at the UTC offset where
+        the cut window is longest: a whole hour from -10 to -4, or from -12
+        to 12 for a product whose catalog `coverage[]` names a non-land
+        token. With `degree_days`, a day's maximum or minimum also counts
+        the other one if that is not selected. A product whose steps widen
+        with lead (catalog `time.max_step`) returns fewer values than it
+        counts. The count is the same in all `units`. Past the limit the
+        request is a `400` `too_many_values` with the count in `values` and
+        the limit in `max_values`: use a coarser `step`, a shorter window,
+        or fewer stats, variables or places.
 
         ### Sort
 
@@ -5263,7 +5438,14 @@ paths:
         `entitlement_required` are reserved. A read that failed upstream,
         or was cut short before it returned any frame of the window,
         answers `503` `service-unavailable` with `Retry-After`, never
-        `unavailable`. `freshness_status` is the product's, as on
+        `unavailable`. With `stats` or `windows`, data found to have failed
+        to load, for any product or location, answers the same `503`, never
+        a result over the rest. `truncated` is not that: it marks data that
+        loaded and was cut by `limit`, or a result whose `notes` say it
+        covers part of the window. The exception is a `path` on
+        `POST /v1/series/batch`, where `truncated` also marks data that did
+        not load.
+        `freshness_status` is the product's, as on
         `GET /v1/catalog?include=freshness`: it says whether the product's
         newest data is on time, not how old this answer's run is.
         `data_age_seconds` on a forecast is the age of the run the values
@@ -5308,8 +5490,8 @@ paths:
         A data-level `400` or `404` is an RFC 9457 problem with a `reason`
         and the members that correct it: `valid_values`, `did_you_mean`,
         `unsupported_word`, `unknown_property`, `time_hint`, the counts of
-        `area_too_large` and `too_many_elements`, and `suggested_call`, the
-        corrected request on this route.
+        `area_too_large`, `too_many_elements` and `too_many_values`, and
+        `suggested_call`, the corrected request on this route.
 
         ### Auth and cost
 
@@ -5327,6 +5509,14 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: hrrr
+          var: temperature_2m
+          lat: 41.88
+          lon: -87.63
+          hours: 12
+          units: imperial
       parameters:
         - $ref: '#/components/parameters/SeriesProductQuery'
         - $ref: '#/components/parameters/SeriesVarQuery'
@@ -5429,14 +5619,21 @@ paths:
         a one-member MultiPolygon) of at most 10,000 vertices, or a `path`
         (`SeriesPath`: a trajectory sampled at each ETA, one element per
         (select, departure), each with its `path` echo). Elements
-        (products x locations, or products x departures) are at most 100.
+        (products x locations, or products x departures) are at most 100,
+        and a product read from more than one of its variable groups counts
+        each group (each store, where a group is kept in two), though it
+        answers and costs as one element. The values `stats` asks for are
+        at most 2,500,000, over all the locations (`too_many_values`; see
+        Operators on `GET /v1/series`).
         Elements come back location-major in request order, each echoing
         its location's `label`. Every rule of `GET /v1/series` applies;
         `points`, top-level `lat`/`lon` and `at` are not words of this
         route, and an unknown field is a `400`. A read that failed
         upstream, or was cut short before it returned any frame, at any
         location answers `503` `service-unavailable` with `Retry-After`,
-        never `unavailable`.
+        never `unavailable`; with `stats` or `windows`, so does data found
+        to have failed to load, for any product or location, never a result
+        over the rest.
 
         **Experimental** (`x-stability: experimental`), as
         `GET /v1/series`.
@@ -5469,7 +5666,7 @@ paths:
             examples:
               threeLocations:
                 value:
-                  product: hrrr_surface
+                  product: hrrr
                   var: [temperature_2m, wind_gusts_10m]
                   hours: 12
                   units: imperial
@@ -5728,16 +5925,18 @@ paths:
         (`temperature_2m_max > 90`), resolved to the product of record in
         the read's region (the box's centre, the area's interior point;
         with no space word, every US region the product covers), or
-        `<product>:<variable>` (`nbm_daily_temps:temperature_2m_max > 90`),
+        `<product>:<variable>` (`nbm_daily:temperature_2m_max > 90`),
         which names the product and needs no resolution. Every expression
         reads the same product: names that resolve to different products
         (an area spanning regions whose products differ, or no space word)
         are a `400` `ambiguous_select` listing each `<product>:<name>`, as
         is an area spanning a region where no product serves the name (its
         features would test nothing there), and two named products a `400`
-        `operator_conflict`. A bbox or inline area with a corner or vertex
-        outside its centre's US domain is a `400` `outside_coverage`. An
-        `area` reference that matches no geometry is the door's empty area
+        `operator_conflict`. Variables of one product get the same `400`
+        when they are in different groups (the catalog variable's `group`),
+        and on a few products also within one group. A bbox or inline area
+        with a corner or vertex outside its centre's US domain is a `400`
+        `outside_coverage`. An `area` reference that matches no geometry is the door's empty area
         (`matched` 0, no `where` echo), whatever the weather. An empty
         `where` is a `400` `invalid_operator`, never a list read.
 
@@ -5865,6 +6064,12 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: us_counties
+        query:
+          lat: 30.27
+          lon: -97.74
       parameters:
         - $ref: '#/components/parameters/FeaturesProductPath'
         - name: lat
@@ -6064,6 +6269,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: census_block_groups
       parameters:
         - $ref: '#/components/parameters/FeaturesProductPath'
       requestBody:
@@ -6316,6 +6524,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: cpc_nao_gefs
       parameters:
         - name: product_id
           in: path
@@ -6540,6 +6751,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 35.48
+          lon: -97.53
       parameters:
         - name: lat
           in: query
@@ -6628,6 +6843,8 @@ paths:
           $ref: '#/components/responses/Problem404'
         '502':
           $ref: '#/components/responses/Problem502'
+        '503':
+          $ref: '#/components/responses/Problem503'
         '504':
           $ref: '#/components/responses/Problem504'
   /v1/outlooks/climate:
@@ -6718,6 +6935,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.88
+          lon: -87.63
       parameters:
         - name: lat
           in: query
@@ -6853,6 +7074,8 @@ paths:
           $ref: '#/components/responses/Problem404'
         '502':
           $ref: '#/components/responses/Problem502'
+        '503':
+          $ref: '#/components/responses/Problem503'
         '504':
           $ref: '#/components/responses/Problem504'
 
@@ -6888,14 +7111,14 @@ components:
       in: query
       required: false
       description: |
-        Catalog product id (`GET /v1/catalog`), e.g. `hrrr_surface`. Pair
+        Catalog product id (`GET /v1/catalog`), e.g. `hrrr`. Pair
         with `var`, or use `select` instead.
       schema:
         type: string
         pattern: '^[a-z0-9_]+$'
         minLength: 1
         maxLength: 128
-      example: hrrr_surface
+      example: hrrr
     SeriesVarQuery:
       name: var
       in: query
@@ -6903,7 +7126,8 @@ components:
       description: |
         Variable `standard_name` of `product`, or its stored `name` as an
         alias, repeatable (at most 25); `values` are keyed by
-        `standard_name`. Omit it for every variable of the product.
+        `standard_name`, a `member` variable's by `<standard_name>_mNN`.
+        Omit it for what `product:*` reads.
       style: form
       explode: true
       schema:
@@ -6922,8 +7146,9 @@ components:
       description: |
         One or more select tokens, repeated or comma-joined, at most 25 in
         all: `product:var` (variable `standard_name`, or the stored `name`
-        as an alias; `values` are keyed by `standard_name`), `product:*`,
-        a bare `standard_name`, or `@observed:` / `@forecast:` with a
+        as an alias; `values` are keyed by `standard_name`, a `member`
+        variable's by `<standard_name>_mNN`), `product:*`, a bare
+        `standard_name`, or `@observed:` / `@forecast:` with a
         `standard_name`. Not with `product` or `var`.
       style: form
       explode: true
@@ -6934,7 +7159,7 @@ components:
           type: string
           minLength: 3
           maxLength: 1024
-      example: [hrrr_surface:temperature_2m, rtma_conus:temperature_2m]
+      example: [hrrr:temperature_2m, rtma_conus:temperature_2m]
     SeriesUnitsQuery:
       name: units
       in: query
@@ -7055,7 +7280,7 @@ components:
       name: step
       in: query
       required: false
-      description: Bucket size for `stats`; `P1D` is the location's local calendar day. An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, with a note saying so). Never finer than the product's frames.
+      description: 'Bucket size for `stats`, never finer than the product''s frames; `P1D` is the location''s local calendar day. An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, and with `stats` a note says so). Without `stats` it is a `400`, with one exception: at a point, at `locations`, or on a path with no feature product and no other word a path refuses, when every selected variable''s catalog `period` is at least the step. It is then not applied, and a note says so. A path takes no `stats`.'
       schema:
         type: string
         enum: [PT15M, PT1H, PT3H, PT6H, P1D]
@@ -7846,16 +8071,16 @@ components:
           schema_version: "1.0.0"
           generated_at: "2026-04-20T15:00:04Z"
           freshness:
-            - source: "rtma"
-              product_id: "rtma_conus_2p5km"
+            - source: "rtma_conus"
+              product_id: "rtma_conus"
               reference_time: "2026-04-20T14:45:00Z"
               latest_valid: "2026-04-20T14:45:00Z"
               age_seconds: 904
-            - source: "hrrr"
-              product_id: "hrrr_conus_3km"
-              reference_time: "2026-04-20T14:00:00Z"
-              latest_valid: "2026-04-20T15:00:00Z"
-              age_seconds: 3604
+            - source: "mrms_precip_hybrid_derived_conus"
+              product_id: "mrms_precip_hybrid_derived_conus"
+              reference_time: "2026-04-20T14:58:00Z"
+              latest_valid: "2026-04-20T14:58:00Z"
+              age_seconds: 124
           warnings: []
 
     WeatherNowcastRain:
@@ -8124,14 +8349,21 @@ components:
           type: string
           description: |
             On a data-level `400` or `404` (`GET /v1/series`,
-            `GET /v1/features/{product_id}`, `GET /v1/soundings/model`),
-            the corrective error:
-            `unknown_product`, `unknown_variable`, `unknown_standard_name`,
+            `POST /v1/series/batch`, `GET /v1/features/{product_id}`,
+            `GET /v1/soundings/model`), the corrective error:
+            `unknown_product`, `superseded_product` (also on
+            `GET /v1/catalog/{product_id}`; a `400`: the id is now part of
+            another product, which `did_you_mean` names; `suggested_call`,
+            when present, is the same request in that product's names, from
+            its first page; an id of more variables than one request may
+            name, read whole, comes back as the whole product, which reads
+            more, and `detail` says so),
+            `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
-            `too_many_elements`, `outside_time_range`, `run_not_held` (a
-            pinned `run` older than its product holds, or later than now;
-            `valid_values` lists the held runs; on
+            `too_many_elements`, `too_many_values`, `outside_time_range`,
+            `run_not_held` (a pinned `run` older than its product holds, or
+            later than now; `valid_values` lists the held runs; on
             `GET /v1/soundings/model`, a `404` with no `valid_values` that
             also covers a held run that does not reach `at`, with a
             `suggested_call` that drops `run` unless `at` is past the hold
@@ -8178,6 +8410,12 @@ components:
           type: integer
         max_elements:
           type: integer
+        values:
+          type: integer
+          description: With `too_many_values`, the values the request's `stats` ask for.
+        max_values:
+          type: integer
+          description: With `too_many_values`, the most one request's `stats` may ask for.
         hint:
           type: string
         suggested_call:
@@ -9112,7 +9350,7 @@ components:
                 properties:
                   product:
                     type: string
-                    examples: [nbm_conus, nws_alerts, spc_day1_categorical]
+                    examples: [nbm_alaska, nws_alerts, spc_day1_categorical]
                   run:
                     type: [string, "null"]
                     format: date-time
@@ -9278,7 +9516,7 @@ components:
       type: object
       additionalProperties: false
       description: One crossing of an alert in effect when this departure travels it.
-      required: [id, event, severity, headline, onset, onset_local, expiration, expiration_local, enter_distance, exit_distance, enter_time, enter_time_local, exit_time, exit_time_local]
+      required: [id, event, severity, headline, onset, onset_local, expiration, expiration_local, ends, enter_distance, exit_distance, enter_time, enter_time_local, exit_time, exit_time_local]
       properties:
         id:
           type: string
@@ -9302,11 +9540,27 @@ components:
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window for this crossing, the time the keep rule used. It is the event's end (the NWS event ending time, else the alert's `ends`); when neither is given, it is the product's expiry.
+          description: |
+            `ends` when NWS states one, else when the alert's current message
+            expires. With a null `ends` it is not the alert's end: an alert
+            in effect until further notice stays in effect past it, so it can
+            be earlier than `enter_time`, and earlier than `onset`.
         expiration_local:
           type: string
           format: date-time
           description: '`expiration` in the time zone of the covered sample nearest `enter_distance`, with its UTC offset at `expiration`.'
+        ends:
+          type: [string, "null"]
+          format: date-time
+          description: When the hazard ends, as NWS states it. Null when NWS states no end; `active_until` then says whether the alert is in effect until further notice.
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice. With a null `ends`, a time here is when the
+            alert's message expires, not a stated end. Left out when it is
+            not known; a null `ends` may then be either kind.
         enter_distance:
           type: number
           minimum: 0
@@ -10120,28 +10374,28 @@ components:
           description: |
             Ensemble standard deviation of `temperature`, in the requested
             temperature unit (a spread, converted without the °F/°C offset).
-            Catalog: `temperature_2m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `temperature_2m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         dew_point_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `dew_point`, in the requested
             temperature unit (offset-free).
-            Catalog: `dew_point_2m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `dew_point_2m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         wind_speed_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `wind_speed`, in the requested
             wind speed unit.
-            Catalog: `wind_speed_10m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `wind_speed_10m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         wind_gust_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `wind_gust`, in the requested
             wind speed unit.
-            Catalog: `wind_gusts_10m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `wind_gusts_10m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         visibility_prob_below_1mi:
           type: [number, "null"]
           format: double
@@ -10149,7 +10403,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_1mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_2mi:
           type: [number, "null"]
           format: double
@@ -10157,7 +10411,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 2 mi.
-            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_2mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_3mi:
           type: [number, "null"]
           format: double
@@ -10165,7 +10419,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 3 mi.
-            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_3mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_5mi:
           type: [number, "null"]
           format: double
@@ -10173,7 +10427,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 5 mi.
-            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_5mi` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_500ft:
           type: [number, "null"]
           format: double
@@ -10181,7 +10435,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 500 ft AGL.
-            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_500ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_1000ft:
           type: [number, "null"]
           format: double
@@ -10189,7 +10443,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_1000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_2000ft:
           type: [number, "null"]
           format: double
@@ -10197,7 +10451,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 2000 ft AGL.
-            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_2000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_3000ft:
           type: [number, "null"]
           format: double
@@ -10205,7 +10459,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 3000 ft AGL.
-            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_3000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_6600ft:
           type: [number, "null"]
           format: double
@@ -10213,7 +10467,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 6600 ft AGL.
-            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_6600ft` on `nbm` / `nbm_hawaii`.
 
     Daily:
       type: object
@@ -10253,9 +10507,9 @@ components:
             combined with the forecast for the hours left. On the
             `relative_day: -1` overnight row, whose daytime is past, it is that
             date's observed maximum when that covers every hour of the day but
-            at most one and is not below `low`, the larger of it and the
-            forecast cycle's when more hours are missing, else the forecast
-            cycle's when it still carries one. Null when no source carries the
+            at most one, the larger of it and the forecast cycle's when more
+            hours are missing, else the forecast cycle's when it still carries
+            one. Null when no source carries the
             value, and on today's row before 18:00 local when only the
             observation is available and the forecast hours left do not reach
             the afternoon (a morning maximum is not the day's). It is never
@@ -10264,15 +10518,17 @@ components:
           type: [number, "null"]
           format: double
           description: |
-            Overnight minimum temperature for `date`: the lower of the
-            morning-of-`date` and night-after-`date` minima where the source
-            carries both. The source decides the exact hours (NBM MinT
-            periods, or hourly minima over those night hours); it is not
-            bounded by the row's 06:00-06:00 window. Null when no source
-            carries a minimum for the date (for example past the forecast's
-            minimum-temperature horizon): it is never estimated from `high`.
-            Reported on the `relative_day: -1` row whenever a source carries
-            it, since that row's remaining overnight hours are still ahead.
+            Forecast minimum temperature of the night that starts on the
+            evening of `date` and ends the next morning. `night.temperature`
+            is the same value. It is a night low, not the calendar-day
+            minimum: the low of the morning of `date` is on the row before.
+            It comes from the daily forecast product, or from the hourly
+            forecast between 19:00 and 08:00 local standard time when no daily
+            product has that night or when it is more than 1 °C (1.8 °F)
+            colder than the daily product, and is not bounded by the row's
+            06:00-06:00 window. Null when no source covers that night. It is
+            never taken from another night or estimated from `high`. On the
+            `relative_day: -1` row it is the low of the night in progress.
         conditions:
           type: string
         icon:
@@ -10395,6 +10651,13 @@ components:
         feels_like_low:
           type: [number, "null"]
           format: double
+          description: |
+            Minimum feels-like temperature of the night that starts on the
+            evening of `date`, the night `low` is for, from the hourly
+            forecast between 19:00 and 08:00 local standard time. Null or
+            absent when the hourly forecast does not cover that night, and on
+            rows past the hours in `hourly_hours`. For the night in progress
+            it covers only the hours from now on.
         solar_radiation_max:
           type: [number, "null"]
           format: double
@@ -10513,6 +10776,8 @@ components:
         stamped 00Z and 12Z UTC on each date; a row's fields aggregate the
         rows stamped with its `date` (the UTC date, as for every daily field),
         `*_avg` fields as their mean and `*_max` fields as their maximum.
+        The exception is `temperature_min_stddev`, which reads the row
+        stamped with the next date.
       properties:
         temperature_stddev_avg:
           type: [number, "null"]
@@ -10520,28 +10785,28 @@ components:
           description: |
             Day-mean ensemble standard deviation of temperature, in the
             requested temperature unit (offset-free).
-            Catalog: `temperature_2m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `temperature_2m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         dew_point_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of dew point, in the
             requested temperature unit (offset-free).
-            Catalog: `dew_point_2m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `dew_point_2m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         wind_speed_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of wind speed, in the
             requested wind speed unit.
-            Catalog: `wind_speed_10m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `wind_speed_10m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         wind_gust_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of wind gust, in the
             requested wind speed unit.
-            Catalog: `wind_gusts_10m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `wind_gusts_10m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         temperature_max_stddev:
           type: [number, "null"]
           format: double
@@ -10551,7 +10816,7 @@ components:
             (offset-free). Present only when `high` is NBM's native daily
             maximum, read from the same stored row; absent when `high` comes
             from another source or was adjusted.
-            Catalog: `temperature_2m_max_stddev` on `nbm_daily_temps` / `nbm_daily_temps_ak` / `nbm_daily_temps_hi`.
+            Catalog: `temperature_2m_max_stddev` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         temperature_min_stddev:
           type: [number, "null"]
           format: double
@@ -10559,10 +10824,10 @@ components:
             Ensemble spread around `low`: NBM's standard deviation of the
             daily minimum temperature, in the requested temperature unit
             (offset-free). Present only when `low` is NBM's native daily
-            minimum, read from the same stored row (the following morning's
-            minimum when that one sets `low`); absent when `low` comes from
-            another source or was adjusted.
-            Catalog: `temperature_2m_min_stddev` on `nbm_daily_temps` / `nbm_daily_temps_ak` / `nbm_daily_temps_hi`.
+            minimum, read from the same stored row (the one stamped on the
+            UTC date after `date`, which holds the night of `date`); absent
+            when `low` comes from another source or was adjusted.
+            Catalog: `temperature_2m_min_stddev` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         visibility_prob_below_1mi_max:
           type: [number, "null"]
           format: double
@@ -10570,7 +10835,7 @@ components:
           maximum: 100
           description: |
             Day-maximum probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
+            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily` / `nbm_hawaii_daily`.
         ceiling_prob_below_1000ft_max:
           type: [number, "null"]
           format: double
@@ -10579,7 +10844,7 @@ components:
           description: |
             Day-maximum probability (percent) that the cloud ceiling is below
             1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
+            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily` / `nbm_hawaii_daily`.
 
     DailyPeriod:
       type: object
@@ -11587,10 +11852,10 @@ components:
         id:
           type: string
           description: Product id, the `product` of `/v1/point` and the MCP `dataset_id`.
-          example: nbm_conus
+          example: nbm
         title:
           type: string
-          example: NBM CONUS Surface Variables
+          example: NBM (contiguous US)
         family:
           type: string
           description: Product family, e.g. `nbm`, `mrms`, `spc`.
@@ -11661,7 +11926,7 @@ components:
         stability:
           type: string
           description: Catalog stability of the product, `stable`, `beta` or `experimental`.
-          example: stable
+          example: beta
         cost_class:
           type: string
           description: |
@@ -11877,7 +12142,8 @@ components:
             place's local calendar day under that date (a rolling read with
             `hours` keeps the place's local days), `utc` the UTC day; `null`
             when the product has no daily step or does not say (a read keeps
-            the requested window). New values may be added.
+            the requested window). A group's `overrides` can set it where
+            the product's is `null`. New values may be added.
           example: local
 
     CatalogQuery:
@@ -12050,7 +12316,7 @@ components:
             type: array
             items:
               type: string
-          example: {temperature_2m: [hrrr_surface, rrfs_surface]}
+          example: {temperature_2m: [hrrr, rrfs]}
 
     CatalogProperty:
       type: object
@@ -12804,7 +13070,8 @@ components:
           description: |
             Standard variable name, the public identifier on every door: the
             `var` of `/v1/point` and `/v1/series`, the MCP `query_dataset`
-            `variables`, and the key of every `values` and `units` map.
+            `variables`, and the key of every `values` and `units` map (a
+            `member` variable's keys add `_mNN`).
           example: temperature_2m
         label:
           type: [string, "null"]
@@ -12821,9 +13088,21 @@ components:
         kind:
           type: string
           description: |
-            `deterministic`, `probability`, `percentile`, `stddev` or
-            `category`. New values may be added.
+            `deterministic`, `probability`, `percentile`, `stddev`,
+            `category` or `member` (each member of an ensemble, one entry
+            for all of them). New values may be added.
           example: deterministic
+        ensemble:
+          type: object
+          description: |
+            On a `member` variable only: how many members it stands for, so
+            how many series a read of it answers.
+          required: [members]
+          properties:
+            members:
+              type: integer
+              minimum: 1
+              example: 50
         threshold:
           description: The event a probability variable measures; `null` otherwise.
           oneOf:
@@ -13704,7 +13983,7 @@ components:
             type: array
             items:
               type: string
-          example: {us_states: [IL], us_counties: ['17031'], nws_zones: [forecast/ILZ014, county/ILC031, fire/ILZ014], nws_offices: [LOT]}
+          example: {us_states: [IL], us_counties: ['17031'], nws_zones: [forecast/ILZ104, county/ILC031, fire/ILZ014], nws_offices: [LOT]}
       additionalProperties: true
 
     GeocodeResultsResponse:
@@ -14378,9 +14657,9 @@ components:
             - `stale_response`: the section was served from a recent cached
               copy because the upstream source failed.
             - `stale_source`: one upstream product's latest data is older
-              than its source's freshness limit. `product_id` names the
-              product (its age is the `meta.freshness` entry with the same
-              `product_id`) and `fields` lists the fields in `section` it
+              than its source's freshness limit. `product_id` names its
+              storage unit (the age is the `meta.freshness` entry with the
+              same `product_id`) and `fields` lists the fields in `section` it
               leaves `null` (or omits, for optional fields such as
               `aqi_category`). `fields` is absent when the whole section is
               left out. Unlike `stale_response`, the response was not
@@ -14413,9 +14692,8 @@ components:
         product_id:
           type: string
           description: |
-            Catalog product id (`GET /v1/catalog/{product_id}`) of the
-            upstream product the warning is about; the same id as the
-            product's `meta.freshness` entry. Set only for `stale_source`.
+            Id of the storage unit the warning is about, the same id as
+            its `meta.freshness` entry. Set only for `stale_source`.
           example: "airquality_combined"
         fields:
           type: array
@@ -14436,12 +14714,16 @@ components:
       properties:
         source:
           type: string
-          description: Source family (e.g., `rtma`, `hrrr`, `nbm`, `mrms`).
-          example: "rtma"
+          description: The same storage unit id as `product_id`, not a source family such as `rtma`.
+          example: "rtma_conus"
         product_id:
           type: string
-          description: Specific product identifier.
-          example: "rtma_conus_2p5km"
+          description: |
+            Id of the storage unit the data was read from. It is sometimes
+            also a catalog product id, but a product can be kept in several
+            units under other ids: take the ids for `product` and `select`
+            from `GET /v1/catalog`.
+          example: "rtma_conus"
         reference_time:
           type: [string, "null"]
           format: date-time
@@ -14485,8 +14767,8 @@ components:
           description: |
             Time-of-day-aware summary of current conditions. Weaves in, when
             available, a category- and time-aware alert cue (e.g. "Elevated
-            fire-weather conditions through 1 AM."), imminent-precip nowcast, an
-            optional plain-language cue from an overlapping SPC Mesoscale
+            fire-weather conditions until 1 AM Saturday."), imminent-precip
+            nowcast, an optional plain-language cue from an overlapping SPC Mesoscale
             Discussion (truncated enrichment summary; not a second LLM call),
             the current observation, the next-few-hours trend, and a time-aware
             high/low (today's high during the day; tonight's low and tomorrow's
@@ -15734,7 +16016,7 @@ components:
       properties:
         product:
           type: string
-          example: hrrr_surface
+          example: hrrr
         lat:
           type: number
           format: double
@@ -15776,7 +16058,7 @@ components:
         related:
           type: string
           description: With `out_of_domain`, a related product that covers the point.
-          example: hrrr_alaska_surface
+          example: hrrr_alaska
         reason:
           type: string
           enum: [outside_time_range, unsupported_word, run_not_held, area_too_large, variable_not_in_run]
@@ -15878,7 +16160,8 @@ components:
           description: |
             Caveats on the element's result, e.g. a `percentile` without
             `step` over a window longer than 16 days, which covers the
-            first 16 days only (the response is then `truncated`).
+            first 16 days only, or the rest for a variable with no value
+            in them (the response is then `truncated`).
           items:
             type: string
         area:
@@ -16214,14 +16497,14 @@ components:
         rows: [1]
         call:
           method: GET
-          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&max_lat=33.7&max_lon=-111.7&min_lat=33.1&min_lon=-112.6&select=nbm_conus%3Atemperature_2m&sort=-temperature_2m&units=imperial
+          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&max_lat=33.7&max_lon=-111.7&min_lat=33.1&min_lon=-112.6&select=nbm%3Atemperature_2m&sort=-temperature_2m&units=imperial
           query:
             at: '2026-07-14T23:00:00Z'
             max_lat: '33.7'
             max_lon: '-111.7'
             min_lat: '33.1'
             min_lon: '-112.6'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             sort: -temperature_2m
             units: imperial
     SeriesRankArea:
@@ -16236,7 +16519,7 @@ components:
         feature_id:
           type: string
           description: The area's id in `product`; a follow-up read's `area[feature_id]`.
-          example: forecast/ILZ014
+          example: forecast/ILZ104
         name:
           type: string
         state:
@@ -16277,21 +16560,21 @@ components:
             it.
       example:
         product: nws_zones
-        feature_id: forecast/ILZ014
-        name: Cook
+        feature_id: forecast/ILZ104
+        name: Central Cook
         state: IL
-        population: 5087072
+        population: 3526775
         value: 91.4
         upper: 93.1
-        area_km2: 2448
+        area_km2: 1070.6
         call:
           method: GET
-          url: /v1/series?area[feature_id]=forecast%2FILZ014&area[product]=nws_zones&at=2026-07-14T23%3A00%3A00Z&select=nbm_conus%3Atemperature_2m&stats=mean&units=imperial
+          url: /v1/series?area[feature_id]=forecast%2FILZ104&area[product]=nws_zones&at=2026-07-14T23%3A00%3A00Z&select=nbm%3Atemperature_2m&stats=mean&units=imperial
           query:
-            area[feature_id]: forecast/ILZ014
+            area[feature_id]: forecast/ILZ104
             area[product]: nws_zones
             at: '2026-07-14T23:00:00Z'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             stats: mean
             units: imperial
     SeriesRankPlace:
@@ -16405,12 +16688,12 @@ components:
         state: AZ
         call:
           method: GET
-          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&lat=33.4&lon=-112.1&select=nbm_conus%3Atemperature_2m&units=imperial
+          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&lat=33.4&lon=-112.1&select=nbm%3Atemperature_2m&units=imperial
           query:
             at: '2026-07-14T23:00:00Z'
             lat: '33.4'
             lon: '-112.1'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             units: imperial
     IndicesResponse:
       x-stability: experimental
@@ -17075,7 +17358,7 @@ components:
             $ref: '#/components/schemas/SeriesBatchLocation'
         product:
           type: string
-          example: hrrr_surface
+          example: hrrr
         var:
           type: array
           maxItems: 25
@@ -17087,7 +17370,7 @@ components:
           maxItems: 25
           items:
             type: string
-          example: [hrrr_surface:temperature_2m]
+          example: [hrrr:temperature_2m]
         units:
           type: string
           enum: [si, metric, imperial]
@@ -17112,7 +17395,7 @@ components:
         step:
           type: string
           enum: [PT15M, PT1H, PT3H, PT6H, P1D]
-          description: An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, with a note saying so).
+          description: An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, and with `stats` a note says so). Without `stats`, as on the GET route.
         stats:
           type: array
           maxItems: 32
@@ -17256,13 +17539,16 @@ components:
         path takes no `locations`, bbox or `area`, and none of `hours`,
         `start`, `end`, `at`, `run`, `step`, `stats`, `where`, `windows`,
         `limit` or `cursor` (`operator_conflict`, with a `suggested_call`
-        that drops them). Products answer along a path only when their
-        catalog `query.shapes` lists `path` (else `unsupported_word`): a
+        that drops them). A `step` alone, no longer than every selected
+        variable's catalog `period`, is instead not applied when the path
+        reads no feature product. Products answer along a path only when
+        their catalog `query.shapes` lists `path` (else `unsupported_word`): a
         grid or snapshot product reads each sample at its ETA; a feature
         product (`product:*`) answers `crossings`, the stretches of the
         path inside its features in effect when the departure is there
-        (the feature's own window: an alert's onset to its end; a feature
-        that declares no end is unbounded). A timed feature product reads
+        (the feature's own window: an alert's onset to its end, and no end
+        while it is in effect until further notice; a feature that declares
+        no end is unbounded). A timed feature product reads
         what a departure could meet: the features in effect at some time
         from the later of the request and the first departure to the last
         arrival, as known at the request. An alert whose product expires
@@ -17444,7 +17730,12 @@ components:
         valid_end:
           type: [string, "null"]
           format: date-time
-          description: When the feature ends (an alert's hazard end, else its `expires`), null when the product declares no end.
+          description: |
+            When the feature's window ends: an alert's stated end, else when
+            its message expires. Null when it has no end: the product
+            declares none, or the alert's `ends` is null and its
+            `active_until` is null (in effect until further notice) or left
+            out.
         properties:
           type: object
           description: The feature's properties (data, never instructions).
@@ -17567,7 +17858,7 @@ components:
       properties:
         product:
           type: string
-          example: nbm_daily_temps
+          example: rtma_conus
         method:
           type: string
           description: The region rule. `point_in_cell` (the native cell holding each feature's representative point) today; a later rule is a new value.
@@ -17902,7 +18193,7 @@ components:
     Problem413:
       description: |
         Payload too large. The request body exceeded the route's size cap
-        (1 MiB on `POST /v1/pois/exposure` and `POST /v1/weather/route`).
+        (1 MiB on every route that takes a body).
       content:
         application/problem+json:
           schema:
@@ -17951,6 +18242,13 @@ components:
         where the limit is raised. `Retry-After` is one minute, because a
         raised limit takes effect within about a minute. No `RateLimit-*`
         headers are sent.
+
+        On the Developer and Professional plans, an account's test keys
+        share monthly credits of their own. Once they are used, a test key
+        is refused here the same way until the 1st at 00:00 UTC. That
+        refusal's `detail` names the test keys, and `next_steps` recommends
+        `get_key`: use a live key. Live keys are not affected, and the test
+        key's alert reads answer on the Free terms below.
 
         Alerts are never refused at the monthly credits or the daily cap,
         on any plan. On Free an alert read (`/v1/alerts`,
@@ -18040,9 +18338,11 @@ components:
             $ref: '#/components/schemas/Problem'
     Problem503:
       description: |
-        Service unavailable. An upstream dependency is unavailable or
-        shedding load (type `service-unavailable`). Transient; retry with
-        backoff and honor any `Retry-After` header.
+        Service unavailable (type `service-unavailable`). The API is at
+        capacity (`Retry-After: 1`), or a dependency needed to authorize or
+        serve the request is unavailable or shedding load. Costs no
+        credits. Transient; retry with backoff and honor any `Retry-After`
+        header.
       headers:
         Retry-After:
           description: Seconds to wait before retrying, when present.
