@@ -265,8 +265,7 @@ paths:
         data catalog: its family, kind, cadence, coverage, horizon,
         stability, cost class, entitlement and source attribution, sorted by
         `id`. `GET /v1/catalog/{product_id}` adds a product's variables and
-        retrieval fields. Field names match the MCP `list_datasets` and
-        `describe_dataset` tools.
+        retrieval fields.
 
         ### Completeness and paging
 
@@ -306,6 +305,7 @@ paths:
       tags: [Meta]
       security:
         - bearerAuth: []
+      x-example-request: {}
       parameters:
         - $ref: '#/components/parameters/CatalogIncludeQuery'
       responses:
@@ -373,6 +373,9 @@ paths:
       tags: [Meta]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: nbm
       parameters:
         - name: product_id
           in: path
@@ -601,6 +604,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -1005,6 +1012,15 @@ paths:
             schema:
               $ref: '#/components/schemas/RouteWeatherRequest'
             examples:
+              chicagoToDenverNow:
+                value:
+                  geometry:
+                    type: LineString
+                    coordinates:
+                      - [-87.6298, 41.8781]
+                      - [-93.6091, 41.5868]
+                      - [-96.7026, 40.8136]
+                      - [-104.9903, 39.7392]
               chicagoToDenver:
                 summary: A drive with three departures two hours apart.
                 value:
@@ -1134,6 +1150,10 @@ paths:
       tags: [Alerts]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.88
+          lon: -87.63
       parameters:
         - name: lat
           in: query
@@ -1450,6 +1470,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: heatrisk_day1_conus
       parameters:
         - name: product_id
           in: path
@@ -1616,6 +1639,18 @@ paths:
                   items:
                     type: string
                   description: Optional civic class filter.
+            examples:
+              schoolsAndHospitals:
+                value:
+                  geometry:
+                    type: Polygon
+                    coordinates:
+                      - - [-97.55, 35.3]
+                        - [-97.4, 35.3]
+                        - [-97.4, 35.4]
+                        - [-97.55, 35.4]
+                        - [-97.55, 35.3]
+                  classes: [school, hospital]
       responses:
         '200':
           description: Civic POI counts and up to 50 features.
@@ -1726,6 +1761,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          site: LOT
       parameters:
         - name: site
           in: query
@@ -1827,6 +1865,9 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          station: KORD
       parameters:
         - name: station
           in: query
@@ -1931,6 +1972,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -2015,6 +2060,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 27.95
+          lon: -82.46
       parameters:
         - name: lat
           in: query
@@ -2111,6 +2160,9 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          station: '72469'
       parameters:
         - name: station
           in: query
@@ -2237,6 +2289,10 @@ paths:
       tags: [Observations]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -2416,6 +2472,10 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -2583,6 +2643,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 6
       parameters:
         - name: hours
           in: query
@@ -2701,6 +2764,10 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: hail_index
+          site: TLX
       parameters:
         - name: product
           in: query
@@ -2987,6 +3054,10 @@ paths:
       tags: [Guidance]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product_type: AFD
+          wfo: LOT
       parameters:
         - name: product_type
           in: query
@@ -3254,6 +3325,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 24
       parameters:
         - name: kind
           in: query
@@ -3419,6 +3493,9 @@ paths:
       tags: [Storms]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          hours: 24
       parameters:
         - name: hours
           in: query
@@ -3580,6 +3657,9 @@ paths:
       tags: [Climate]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          wfo: ORD
       parameters:
         - name: hours
           in: query
@@ -3718,6 +3798,10 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.8781
+          lon: -87.6298
       parameters:
         - name: lat
           in: query
@@ -3833,6 +3917,9 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          input: Chic
       parameters:
         - name: input
           in: query
@@ -4015,6 +4102,9 @@ paths:
       tags: [Geocode]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          zip: '60601'
       parameters:
         - name: city
           in: query
@@ -4198,6 +4288,11 @@ paths:
       tags: [Agriculture]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
+          crop: corn
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4390,6 +4485,10 @@ paths:
       tags: [Climate]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4503,6 +4602,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 42.3601
+          lon: -71.0589
       parameters:
         - $ref: '#/components/parameters/LatQuery'
         - $ref: '#/components/parameters/LonQuery'
@@ -4738,6 +4841,12 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: sport_rsm_0_2m_pct_conus
+          var: soil_moisture_percentile_0_200cm
+          lat: 41.9
+          lon: -93.6
       parameters:
         - name: product
           in: query
@@ -5384,6 +5493,14 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          product: hrrr
+          var: temperature_2m
+          lat: 41.88
+          lon: -87.63
+          hours: 12
+          units: imperial
       parameters:
         - $ref: '#/components/parameters/SeriesProductQuery'
         - $ref: '#/components/parameters/SeriesVarQuery'
@@ -5931,6 +6048,12 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: us_counties
+        query:
+          lat: 30.27
+          lon: -97.74
       parameters:
         - $ref: '#/components/parameters/FeaturesProductPath'
         - name: lat
@@ -6130,6 +6253,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: census_block_groups
       parameters:
         - $ref: '#/components/parameters/FeaturesProductPath'
       requestBody:
@@ -6382,6 +6508,9 @@ paths:
       tags: [Products]
       security:
         - bearerAuth: []
+      x-example-request:
+        path:
+          product_id: cpc_nao_gefs
       parameters:
         - name: product_id
           in: path
@@ -6606,6 +6735,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 35.48
+          lon: -97.53
       parameters:
         - name: lat
           in: query
@@ -6786,6 +6919,10 @@ paths:
       tags: [Weather]
       security:
         - bearerAuth: []
+      x-example-request:
+        query:
+          lat: 41.88
+          lon: -87.63
       parameters:
         - name: lat
           in: query

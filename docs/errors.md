@@ -101,8 +101,9 @@ now. Relations today: `device_flow` (401 recommended; also carries
 `onboarding_mcp`, `keyless_x402`, `key_handling`, `errors` (on `401`;
 `403` recommends `get_key`), `claim` (on `402` and trial-route `403`),
 `upgrade`, `pricing`, `usage`, `errors` (on `429`; an [MCP](#mcp) `429`
-for a key's limit carries `pricing` and `errors`, `pricing` recommended,
-and a keyless wallet's carries none), and `coverage`,
+for a key's limit carries `pricing` and `errors`, `pricing` recommended;
+at the test-key limit it carries `get_key` and `errors`, `get_key`
+recommended, and a keyless wallet's carries none), and `coverage`,
 `errors` (on `404`; `coverage` recommended). New relations
 may be added; ignore unknown ones. Every `href` carries
 `utm_source=api&utm_medium=problem-json&utm_campaign=<status>` on the API
@@ -446,7 +447,8 @@ still have settled: check your wallet before paying again.
   wait, then links to the plans page and to the
   [`rate-limit-exceeded`](#rate-limit-exceeded) entry. Its `next_steps`
   recommends `pricing` and also carries `errors`; at the on-demand
-  spending limit it recommends `upgrade`, the Billing page. A wallet
+  spending limit it recommends `upgrade`, the Billing page; at the
+  test-key limit it recommends `get_key`, with no plans link. A wallet
   over its limit (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
