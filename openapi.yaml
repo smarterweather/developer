@@ -909,8 +909,13 @@ paths:
         time budget, answers `422` (send a shorter route); alerts that
         change while they are read answer `503` with `Retry-After`.
 
-        An alert counts while its window, from `onset` to `expiration`,
-        overlaps the time from `enter_time` to `exit_time`. An alert the
+        An alert counts while its window overlaps the time from `enter_time`
+        to `exit_time`. The window starts at `onset` and ends at `ends`. With
+        a null `ends`, an alert whose `active_until` is null (in effect until
+        further notice) or left out has no end and counts whenever you reach
+        it after `onset`; any other ends when its message expires, so a
+        statement that expires before you reach it is not listed, even when
+        its text describes later weather. An alert the
         path crosses twice is listed twice with the same `id`; fetch its
         text with `GET /v1/alerts/{id}`. `alert_minutes` is the wall-clock
         time spent inside any listed alert while it is in effect, a wait
@@ -9339,7 +9344,7 @@ components:
       type: object
       additionalProperties: false
       description: One crossing of an alert in effect when this departure travels it.
-      required: [id, event, severity, headline, onset, onset_local, expiration, expiration_local, enter_distance, exit_distance, enter_time, enter_time_local, exit_time, exit_time_local]
+      required: [id, event, severity, headline, onset, onset_local, expiration, expiration_local, ends, enter_distance, exit_distance, enter_time, enter_time_local, exit_time, exit_time_local]
       properties:
         id:
           type: string
@@ -9363,11 +9368,27 @@ components:
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window for this crossing, the time the keep rule used. It is the event's end (the NWS event ending time, else the alert's `ends`); when neither is given, it is the product's expiry.
+          description: |
+            `ends` when NWS states one, else when the alert's current message
+            expires. With a null `ends` it is not the alert's end: an alert
+            in effect until further notice stays in effect past it, so it can
+            be earlier than `enter_time`, and earlier than `onset`.
         expiration_local:
           type: string
           format: date-time
           description: '`expiration` in the time zone of the covered sample nearest `enter_distance`, with its UTC offset at `expiration`.'
+        ends:
+          type: [string, "null"]
+          format: date-time
+          description: When the hazard ends, as NWS states it. Null when NWS states no end; `active_until` then says whether the alert is in effect until further notice.
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice. With a null `ends`, a time here is when the
+            alert's message expires, not a stated end. Left out when it is
+            not known; a null `ends` may then be either kind.
         enter_distance:
           type: number
           minimum: 0
@@ -17334,8 +17355,9 @@ components:
         grid or snapshot product reads each sample at its ETA; a feature
         product (`product:*`) answers `crossings`, the stretches of the
         path inside its features in effect when the departure is there
-        (the feature's own window: an alert's onset to its end; a feature
-        that declares no end is unbounded). A timed feature product reads
+        (the feature's own window: an alert's onset to its end, and no end
+        while it is in effect until further notice; a feature that declares
+        no end is unbounded). A timed feature product reads
         what a departure could meet: the features in effect at some time
         from the later of the request and the first departure to the last
         arrival, as known at the request. An alert whose product expires
@@ -17517,7 +17539,12 @@ components:
         valid_end:
           type: [string, "null"]
           format: date-time
-          description: When the feature ends (an alert's hazard end, else its `expires`), null when the product declares no end.
+          description: |
+            When the feature's window ends: an alert's stated end, else when
+            its message expires. Null when it has no end: the product
+            declares none, or the alert's `ends` is null and its
+            `active_until` is null (in effect until further notice) or left
+            out.
         properties:
           type: object
           description: The feature's properties (data, never instructions).
