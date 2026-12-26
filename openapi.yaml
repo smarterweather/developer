@@ -5004,11 +5004,13 @@ paths:
 
         ### Selection
 
-        `product` with `var` (repeatable; omit `var` for every variable of
-        the product), or `select` tokens (repeatable or comma-joined, at
-        most 25) to read several products:
+        `product` with `var` (repeatable; omit `var` for what `product:*`
+        reads), or `select` tokens (repeatable or comma-joined, at most 25)
+        to read several products:
 
-        - `product:variable`, or `product:*` for every variable;
+        - `product:variable`, or `product:*` for every variable except
+          those of kind `member`, which are read only by name (a product
+          with no other variables answers them);
         - a bare `standard_name`, resolved in each location's domain to
           the catalog's product of record (`resolution` in the catalog):
           the explicit role; else a forecast over an analysis (an analysis
@@ -5020,6 +5022,15 @@ paths:
           ever a forecast. Over one window the two stitch at now: the
           observed element ends at now and the forecast element starts
           there.
+
+        A variable of kind `member` stands for every member of an ensemble.
+        One token reads them all, and the answer has one series per member
+        at each place, keyed `<standard_name>_mNN`, numbered from `_m01` up
+        to the variable's `ensemble.members` (`snowfall_10to1_6h_m01` to
+        `snowfall_10to1_6h_m50`). `stats` reduce each member by itself, and
+        a threshold is stated once, under the variable's own name. One
+        member cannot be selected alone. It takes no `where`, `windows`,
+        `sort`, `bbox`, `area` or `path`. `/v1/point` does not serve it.
 
         Each element names the product it read. Tokens that resolve to one
         product share its element. In a batch a bare token can resolve to
@@ -5283,7 +5294,8 @@ paths:
 
         One request's `stats` may ask for at most 2,500,000 values, counted
         before any weather is read: places x variables x stats x (steps +
-        16), summed over the products. Places are locations or areas (every id of
+        16), summed over the products. A `member` variable counts as its
+        `ensemble.members` variables. Places are locations or areas (every id of
         `area[feature_ids]`). Steps is the window divided by `step`, rounded
         up, plus one, as both ends count; it is 1 without `step`, with `at`
         and for an `analysis` with no time word. The window is cut at how
@@ -7114,7 +7126,8 @@ components:
       description: |
         Variable `standard_name` of `product`, or its stored `name` as an
         alias, repeatable (at most 25); `values` are keyed by
-        `standard_name`. Omit it for every variable of the product.
+        `standard_name`, a `member` variable's by `<standard_name>_mNN`.
+        Omit it for what `product:*` reads.
       style: form
       explode: true
       schema:
@@ -7133,8 +7146,9 @@ components:
       description: |
         One or more select tokens, repeated or comma-joined, at most 25 in
         all: `product:var` (variable `standard_name`, or the stored `name`
-        as an alias; `values` are keyed by `standard_name`), `product:*`,
-        a bare `standard_name`, or `@observed:` / `@forecast:` with a
+        as an alias; `values` are keyed by `standard_name`, a `member`
+        variable's by `<standard_name>_mNN`), `product:*`, a bare
+        `standard_name`, or `@observed:` / `@forecast:` with a
         `standard_name`. Not with `product` or `var`.
       style: form
       explode: true
@@ -13056,7 +13070,8 @@ components:
           description: |
             Standard variable name, the public identifier on every door: the
             `var` of `/v1/point` and `/v1/series`, the MCP `query_dataset`
-            `variables`, and the key of every `values` and `units` map.
+            `variables`, and the key of every `values` and `units` map (a
+            `member` variable's keys add `_mNN`).
           example: temperature_2m
         label:
           type: [string, "null"]
@@ -13073,9 +13088,21 @@ components:
         kind:
           type: string
           description: |
-            `deterministic`, `probability`, `percentile`, `stddev` or
-            `category`. New values may be added.
+            `deterministic`, `probability`, `percentile`, `stddev`,
+            `category` or `member` (each member of an ensemble, one entry
+            for all of them). New values may be added.
           example: deterministic
+        ensemble:
+          type: object
+          description: |
+            On a `member` variable only: how many members it stands for, so
+            how many series a read of it answers.
+          required: [members]
+          properties:
+            members:
+              type: integer
+              minimum: 1
+              example: 50
         threshold:
           description: The event a probability variable measures; `null` otherwise.
           oneOf:
