@@ -440,7 +440,10 @@ paths:
         '304':
           $ref: '#/components/responses/CatalogNotModified'
         '400':
-          description: A `view` other than `detailed` or `concise`, or an empty `variables`.
+          description: |
+            A `view` other than `detailed` or `concise`, an empty
+            `variables`, or an id that is now part of another product
+            (`reason: superseded_product`; `did_you_mean` names it).
           content:
             application/problem+json:
               schema:
@@ -5484,8 +5487,11 @@ paths:
         (`SeriesPath`: a trajectory sampled at each ETA, one element per
         (select, departure), each with its `path` echo). Elements
         (products x locations, or products x departures) are at most 100,
-        and the values `stats` asks for at most 2,500,000, over all the
-        locations (`too_many_values`; see Operators on `GET /v1/series`).
+        and a product read from more than one of its variable groups counts
+        each group (each store, where a group is kept in two), though it
+        answers and costs as one element. The values `stats` asks for are
+        at most 2,500,000, over all the locations (`too_many_values`; see
+        Operators on `GET /v1/series`).
         Elements come back location-major in request order, each echoing
         its location's `label`. Every rule of `GET /v1/series` applies;
         `points`, top-level `lat`/`lon` and `at` are not words of this
@@ -8188,9 +8194,16 @@ components:
           type: string
           description: |
             On a data-level `400` or `404` (`GET /v1/series`,
-            `GET /v1/features/{product_id}`, `GET /v1/soundings/model`),
-            the corrective error:
-            `unknown_product`, `unknown_variable`, `unknown_standard_name`,
+            `POST /v1/series/batch`, `GET /v1/features/{product_id}`,
+            `GET /v1/soundings/model`), the corrective error:
+            `unknown_product`, `superseded_product` (also on
+            `GET /v1/catalog/{product_id}`; a `400`: the id is now part of
+            another product, which `did_you_mean` names; `suggested_call`,
+            when present, is the same request in that product's names, from
+            its first page; an id of more variables than one request may
+            name, read whole, comes back as the whole product, which reads
+            more, and `detail` says so),
+            `unknown_variable`, `unknown_standard_name`,
             `ambiguous_select`, `unknown_property`, `invalid_operator`,
             `operator_conflict`, `unsupported_word`, `area_too_large`,
             `too_many_elements`, `too_many_values`, `outside_time_range`,
