@@ -5077,11 +5077,11 @@ paths:
 
         A `static` product (catalog `time.axis` `none`) has one value a
         cell: `times` holds its vintage, the UTC date its values are as of,
-        and `step` changes nothing. Select it with weather and any time
-        word or `run` is the weather's, refused when no weather product
-        selected can answer it; alone, a time word, `run` or `windows` is
-        a `400` (`unsupported_word`, with a `suggested_call` that drops
-        it).
+        and with `stats`, `step` changes nothing. Select it with weather and
+        any time word or `run` is the weather's, refused when no weather
+        product selected can answer it; alone, a time word, `run` or
+        `windows` is a `400` (`unsupported_word`, with a `suggested_call`
+        that drops it).
 
         A product with no `product_type`, or a `climatology` such as
         `climate_normals_conus`, requires `start` and `end`. `run` (RFC
@@ -5176,9 +5176,13 @@ paths:
           in the bucket (or none passing `where`) is left out. It is legal where its parts
           are: its time reducer, and `percentile` or `count_above` /
           `count_below`.
-        - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, never finer than
-          the product's frames; needs `stats`. `P1D` buckets are the
-          location's local days.
+        - `step`: `PT15M`, `PT1H`, `PT3H`, `PT6H` or `P1D`, the bucket size
+          for `stats`, never finer than the product's frames. `P1D` buckets
+          are the location's local days. Without `stats` it is a `400`, with
+          one exception: at a point, at `locations`, or on a path with no
+          feature product and no other word a path refuses, when every
+          selected variable's catalog `period` is at least the step. It is
+          then not applied, and a note says so. A path takes no `stats`.
         - `where`: `<standard_name> <op> <value>`, op one of
           `== != > >= < <= in` (`in` takes a comma list), repeatable. Each
           names a variable every selected product selects (a `400`
@@ -7262,7 +7266,7 @@ components:
       name: step
       in: query
       required: false
-      description: Bucket size for `stats`; `P1D` is the location's local calendar day. An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, with a note saying so). Never finer than the product's frames.
+      description: 'Bucket size for `stats`, never finer than the product''s frames; `P1D` is the location''s local calendar day. An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, and with `stats` a note says so). Without `stats` it is a `400`, with one exception: at a point, at `locations`, or on a path with no feature product and no other word a path refuses, when every selected variable''s catalog `period` is at least the step. It is then not applied, and a note says so. A path takes no `stats`.'
       schema:
         type: string
         enum: [PT15M, PT1H, PT3H, PT6H, P1D]
@@ -17364,7 +17368,7 @@ components:
         step:
           type: string
           enum: [PT15M, PT1H, PT3H, PT6H, P1D]
-          description: An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, with a note saying so).
+          description: An ISO 8601 duration equal to one of these reads as it (PT24H as P1D, and with `stats` a note says so). Without `stats`, as on the GET route.
         stats:
           type: array
           maxItems: 32
@@ -17508,8 +17512,10 @@ components:
         path takes no `locations`, bbox or `area`, and none of `hours`,
         `start`, `end`, `at`, `run`, `step`, `stats`, `where`, `windows`,
         `limit` or `cursor` (`operator_conflict`, with a `suggested_call`
-        that drops them). Products answer along a path only when their
-        catalog `query.shapes` lists `path` (else `unsupported_word`): a
+        that drops them). A `step` alone, no longer than every selected
+        variable's catalog `period`, is instead not applied when the path
+        reads no feature product. Products answer along a path only when
+        their catalog `query.shapes` lists `path` (else `unsupported_word`): a
         grid or snapshot product reads each sample at its ETA; a feature
         product (`product:*`) answers `crossings`, the stretches of the
         path inside its features in effect when the departure is there
