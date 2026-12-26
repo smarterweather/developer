@@ -377,12 +377,12 @@ paths:
         - name: product_id
           in: path
           required: true
-          description: Catalog product id, e.g. `nbm_conus` or `mrms_qpe_24h_pass2_conus`.
+          description: Catalog product id, e.g. `nbm` or `mrms_qpe_24h_pass2_conus`.
           schema:
             type: string
             minLength: 1
             maxLength: 128
-          example: nbm_conus
+          example: nbm
         - $ref: '#/components/parameters/CatalogIncludeQuery'
         - name: view
           in: query
@@ -4880,10 +4880,11 @@ paths:
       description: |
         Returns the time series of one or more data catalog products at one
         location, or their statistics over an area: the public,
-        catalog-governed door to stored model and analysis data. Any `grid` or `snapshot` product that
-        `GET /v1/catalog` lists qualifies, for example `hrrr_surface`,
-        `nbm_conus`, `gfs_surface`, `rtma_conus`, `mrms_qpe_01h_pass2_conus`
-        or `astro`. Variables are named by their catalog `standard_name`.
+        catalog-governed door to stored model and analysis data. Any `grid`
+        or `snapshot` product that `GET /v1/catalog` lists qualifies, for
+        example `hrrr`, `nbm`, `gfs`, `rtma_conus`,
+        `mrms_qpe_01h_pass2_conus` or `astro`. Variables are named by
+        their catalog `standard_name`.
 
         **Experimental** (`x-stability: experimental`): excluded from the
         90-day breaking-change commitment while the grammar settles. `units`
@@ -4933,19 +4934,20 @@ paths:
           initialization time. Rolling windows are rounded out so the
           frame covering now is included: a forecast starts at now floored
           to the product's catalog `step` (the UTC day for a daily product
-          such as `nbm_daily_temps`, the last 00/06/12/18Z for a 6-hourly
-          model such as `aifs_single_surface`, the last 5-minute mark for
+          such as `nbm_daily`, the last 00/06/12/18Z for a 6-hourly
+          model such as `aifs_single`, the last 5-minute mark for
           the `PT5M` nowcast, the hour for an hourly model), an analysis
           at now less `hours` rounded down to 5 minutes, and both end
           rounded up to 5 minutes. A daily product whose catalog
           `time.day` is `local` (it files each place's local calendar day
-          under that date, as `nbm_daily_temps` and `astro` do) keeps each
-          location's local days instead: a forecast from the start of the
-          location's local today (so its first frame can fall on the
-          previous UTC date: at 15:00 in Honolulu, 01:00Z the next day,
-          today's high and tonight's low are both in a 24 h read), an
-          analysis the local days that start in its look-back. A location
-          whose timezone is not known keeps the window above, and the
+          under that date, as `gfs_daily` and `astro` do), or a group of
+          one whose `overrides` say so (`nbm_daily`'s temperatures and
+          nice-day score), keeps each location's local days instead: a
+          forecast from the start of the location's local today (so its
+          first frame can fall on the previous UTC date: at 15:00 in
+          Honolulu, 01:00Z the next day, today's high and tonight's low
+          are both in a 24 h read), an analysis the local days that start
+          in its look-back. A location whose timezone is not known keeps the window above, and the
           response is `Cache-Control: no-store`. With `stats`, the
           reduction covers the same local days.
         - `start` and `end` (RFC 3339, at most 16 days apart), applied
@@ -5525,7 +5527,7 @@ paths:
             examples:
               threeLocations:
                 value:
-                  product: hrrr_surface
+                  product: hrrr
                   var: [temperature_2m, wind_gusts_10m]
                   hours: 12
                   units: imperial
@@ -5784,16 +5786,18 @@ paths:
         (`temperature_2m_max > 90`), resolved to the product of record in
         the read's region (the box's centre, the area's interior point;
         with no space word, every US region the product covers), or
-        `<product>:<variable>` (`nbm_daily_temps:temperature_2m_max > 90`),
+        `<product>:<variable>` (`nbm_daily:temperature_2m_max > 90`),
         which names the product and needs no resolution. Every expression
         reads the same product: names that resolve to different products
         (an area spanning regions whose products differ, or no space word)
         are a `400` `ambiguous_select` listing each `<product>:<name>`, as
         is an area spanning a region where no product serves the name (its
         features would test nothing there), and two named products a `400`
-        `operator_conflict`. A bbox or inline area with a corner or vertex
-        outside its centre's US domain is a `400` `outside_coverage`. An
-        `area` reference that matches no geometry is the door's empty area
+        `operator_conflict`. Variables of one product get the same `400`
+        when they are in different groups (the catalog variable's `group`),
+        and on a few products also within one group. A bbox or inline area
+        with a corner or vertex outside its centre's US domain is a `400`
+        `outside_coverage`. An `area` reference that matches no geometry is the door's empty area
         (`matched` 0, no `where` echo), whatever the weather. An empty
         `where` is a `400` `invalid_operator`, never a list read.
 
@@ -6948,14 +6952,14 @@ components:
       in: query
       required: false
       description: |
-        Catalog product id (`GET /v1/catalog`), e.g. `hrrr_surface`. Pair
+        Catalog product id (`GET /v1/catalog`), e.g. `hrrr`. Pair
         with `var`, or use `select` instead.
       schema:
         type: string
         pattern: '^[a-z0-9_]+$'
         minLength: 1
         maxLength: 128
-      example: hrrr_surface
+      example: hrrr
     SeriesVarQuery:
       name: var
       in: query
@@ -6994,7 +6998,7 @@ components:
           type: string
           minLength: 3
           maxLength: 1024
-      example: [hrrr_surface:temperature_2m, rtma_conus:temperature_2m]
+      example: [hrrr:temperature_2m, rtma_conus:temperature_2m]
     SeriesUnitsQuery:
       name: units
       in: query
@@ -7906,16 +7910,16 @@ components:
           schema_version: "1.0.0"
           generated_at: "2026-04-20T15:00:04Z"
           freshness:
-            - source: "rtma"
-              product_id: "rtma_conus_2p5km"
+            - source: "rtma_conus"
+              product_id: "rtma_conus"
               reference_time: "2026-04-20T14:45:00Z"
               latest_valid: "2026-04-20T14:45:00Z"
               age_seconds: 904
-            - source: "hrrr"
-              product_id: "hrrr_conus_3km"
-              reference_time: "2026-04-20T14:00:00Z"
-              latest_valid: "2026-04-20T15:00:00Z"
-              age_seconds: 3604
+            - source: "mrms_precip_hybrid_derived_conus"
+              product_id: "mrms_precip_hybrid_derived_conus"
+              reference_time: "2026-04-20T14:58:00Z"
+              latest_valid: "2026-04-20T14:58:00Z"
+              age_seconds: 124
           warnings: []
 
     WeatherNowcastRain:
@@ -9178,7 +9182,7 @@ components:
                 properties:
                   product:
                     type: string
-                    examples: [nbm_conus, nws_alerts, spc_day1_categorical]
+                    examples: [nbm_alaska, nws_alerts, spc_day1_categorical]
                   run:
                     type: [string, "null"]
                     format: date-time
@@ -10202,28 +10206,28 @@ components:
           description: |
             Ensemble standard deviation of `temperature`, in the requested
             temperature unit (a spread, converted without the °F/°C offset).
-            Catalog: `temperature_2m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `temperature_2m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         dew_point_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `dew_point`, in the requested
             temperature unit (offset-free).
-            Catalog: `dew_point_2m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `dew_point_2m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         wind_speed_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `wind_speed`, in the requested
             wind speed unit.
-            Catalog: `wind_speed_10m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `wind_speed_10m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         wind_gust_stddev:
           type: [number, "null"]
           format: double
           description: |
             Ensemble standard deviation of `wind_gust`, in the requested
             wind speed unit.
-            Catalog: `wind_gusts_10m_stddev` on `nbm_conus` / `nbm_alaska` / `nbm_hawaii`.
+            Catalog: `wind_gusts_10m_stddev` on `nbm` / `nbm_alaska` / `nbm_hawaii`.
         visibility_prob_below_1mi:
           type: [number, "null"]
           format: double
@@ -10231,7 +10235,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_1mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_2mi:
           type: [number, "null"]
           format: double
@@ -10239,7 +10243,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 2 mi.
-            Catalog: `visibility_prob_below_2mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_2mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_3mi:
           type: [number, "null"]
           format: double
@@ -10247,7 +10251,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 3 mi.
-            Catalog: `visibility_prob_below_3mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_3mi` on `nbm` / `nbm_hawaii`.
         visibility_prob_below_5mi:
           type: [number, "null"]
           format: double
@@ -10255,7 +10259,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that visibility is below 5 mi.
-            Catalog: `visibility_prob_below_5mi` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `visibility_prob_below_5mi` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_500ft:
           type: [number, "null"]
           format: double
@@ -10263,7 +10267,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 500 ft AGL.
-            Catalog: `ceiling_prob_below_500ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_500ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_1000ft:
           type: [number, "null"]
           format: double
@@ -10271,7 +10275,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_1000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_2000ft:
           type: [number, "null"]
           format: double
@@ -10279,7 +10283,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 2000 ft AGL.
-            Catalog: `ceiling_prob_below_2000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_2000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_3000ft:
           type: [number, "null"]
           format: double
@@ -10287,7 +10291,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 3000 ft AGL.
-            Catalog: `ceiling_prob_below_3000ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_3000ft` on `nbm` / `nbm_hawaii`.
         ceiling_prob_below_6600ft:
           type: [number, "null"]
           format: double
@@ -10295,7 +10299,7 @@ components:
           maximum: 100
           description: |
             Probability (percent) that the cloud ceiling is below 6600 ft AGL.
-            Catalog: `ceiling_prob_below_6600ft` on `nbm_conus` / `nbm_hawaii`.
+            Catalog: `ceiling_prob_below_6600ft` on `nbm` / `nbm_hawaii`.
 
     Daily:
       type: object
@@ -10613,28 +10617,28 @@ components:
           description: |
             Day-mean ensemble standard deviation of temperature, in the
             requested temperature unit (offset-free).
-            Catalog: `temperature_2m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `temperature_2m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         dew_point_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of dew point, in the
             requested temperature unit (offset-free).
-            Catalog: `dew_point_2m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `dew_point_2m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         wind_speed_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of wind speed, in the
             requested wind speed unit.
-            Catalog: `wind_speed_10m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `wind_speed_10m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         wind_gust_stddev_avg:
           type: [number, "null"]
           format: double
           description: |
             Day-mean ensemble standard deviation of wind gust, in the
             requested wind speed unit.
-            Catalog: `wind_gusts_10m_stddev_mean` on `nbm_daily_surface` / `nbm_daily_surface_ak` / `nbm_daily_surface_hi`.
+            Catalog: `wind_gusts_10m_stddev_mean` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         temperature_max_stddev:
           type: [number, "null"]
           format: double
@@ -10644,7 +10648,7 @@ components:
             (offset-free). Present only when `high` is NBM's native daily
             maximum, read from the same stored row; absent when `high` comes
             from another source or was adjusted.
-            Catalog: `temperature_2m_max_stddev` on `nbm_daily_temps` / `nbm_daily_temps_ak` / `nbm_daily_temps_hi`.
+            Catalog: `temperature_2m_max_stddev` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         temperature_min_stddev:
           type: [number, "null"]
           format: double
@@ -10655,7 +10659,7 @@ components:
             minimum, read from the same stored row (the one stamped on the
             UTC date after `date`, which holds the night of `date`); absent
             when `low` comes from another source or was adjusted.
-            Catalog: `temperature_2m_min_stddev` on `nbm_daily_temps` / `nbm_daily_temps_ak` / `nbm_daily_temps_hi`.
+            Catalog: `temperature_2m_min_stddev` on `nbm_daily` / `nbm_alaska_daily` / `nbm_hawaii_daily`.
         visibility_prob_below_1mi_max:
           type: [number, "null"]
           format: double
@@ -10663,7 +10667,7 @@ components:
           maximum: 100
           description: |
             Day-maximum probability (percent) that visibility is below 1 mi.
-            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
+            Catalog: `visibility_prob_below_1mi_max` on `nbm_daily` / `nbm_hawaii_daily`.
         ceiling_prob_below_1000ft_max:
           type: [number, "null"]
           format: double
@@ -10672,7 +10676,7 @@ components:
           description: |
             Day-maximum probability (percent) that the cloud ceiling is below
             1000 ft AGL.
-            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily_surface` / `nbm_daily_surface_hi`.
+            Catalog: `ceiling_prob_below_1000ft_max` on `nbm_daily` / `nbm_hawaii_daily`.
 
     DailyPeriod:
       type: object
@@ -11680,10 +11684,10 @@ components:
         id:
           type: string
           description: Product id, the `product` of `/v1/point` and the MCP `dataset_id`.
-          example: nbm_conus
+          example: nbm
         title:
           type: string
-          example: NBM CONUS Surface Variables
+          example: NBM (contiguous US)
         family:
           type: string
           description: Product family, e.g. `nbm`, `mrms`, `spc`.
@@ -11754,7 +11758,7 @@ components:
         stability:
           type: string
           description: Catalog stability of the product, `stable`, `beta` or `experimental`.
-          example: stable
+          example: beta
         cost_class:
           type: string
           description: |
@@ -11970,7 +11974,8 @@ components:
             place's local calendar day under that date (a rolling read with
             `hours` keeps the place's local days), `utc` the UTC day; `null`
             when the product has no daily step or does not say (a read keeps
-            the requested window). New values may be added.
+            the requested window). A group's `overrides` can set it where
+            the product's is `null`. New values may be added.
           example: local
 
     CatalogQuery:
@@ -12143,7 +12148,7 @@ components:
             type: array
             items:
               type: string
-          example: {temperature_2m: [hrrr_surface, rrfs_surface]}
+          example: {temperature_2m: [hrrr, rrfs]}
 
     CatalogProperty:
       type: object
@@ -13797,7 +13802,7 @@ components:
             type: array
             items:
               type: string
-          example: {us_states: [IL], us_counties: ['17031'], nws_zones: [forecast/ILZ014, county/ILC031, fire/ILZ014], nws_offices: [LOT]}
+          example: {us_states: [IL], us_counties: ['17031'], nws_zones: [forecast/ILZ104, county/ILC031, fire/ILZ014], nws_offices: [LOT]}
       additionalProperties: true
 
     GeocodeResultsResponse:
@@ -14471,9 +14476,9 @@ components:
             - `stale_response`: the section was served from a recent cached
               copy because the upstream source failed.
             - `stale_source`: one upstream product's latest data is older
-              than its source's freshness limit. `product_id` names the
-              product (its age is the `meta.freshness` entry with the same
-              `product_id`) and `fields` lists the fields in `section` it
+              than its source's freshness limit. `product_id` names its
+              storage unit (the age is the `meta.freshness` entry with the
+              same `product_id`) and `fields` lists the fields in `section` it
               leaves `null` (or omits, for optional fields such as
               `aqi_category`). `fields` is absent when the whole section is
               left out. Unlike `stale_response`, the response was not
@@ -14506,9 +14511,8 @@ components:
         product_id:
           type: string
           description: |
-            Catalog product id (`GET /v1/catalog/{product_id}`) of the
-            upstream product the warning is about; the same id as the
-            product's `meta.freshness` entry. Set only for `stale_source`.
+            Id of the storage unit the warning is about, the same id as
+            its `meta.freshness` entry. Set only for `stale_source`.
           example: "airquality_combined"
         fields:
           type: array
@@ -14529,12 +14533,16 @@ components:
       properties:
         source:
           type: string
-          description: Source family (e.g., `rtma`, `hrrr`, `nbm`, `mrms`).
-          example: "rtma"
+          description: The same storage unit id as `product_id`, not a source family such as `rtma`.
+          example: "rtma_conus"
         product_id:
           type: string
-          description: Specific product identifier.
-          example: "rtma_conus_2p5km"
+          description: |
+            Id of the storage unit the data was read from. It is sometimes
+            also a catalog product id, but a product can be kept in several
+            units under other ids: take the ids for `product` and `select`
+            from `GET /v1/catalog`.
+          example: "rtma_conus"
         reference_time:
           type: [string, "null"]
           format: date-time
@@ -15827,7 +15835,7 @@ components:
       properties:
         product:
           type: string
-          example: hrrr_surface
+          example: hrrr
         lat:
           type: number
           format: double
@@ -15869,7 +15877,7 @@ components:
         related:
           type: string
           description: With `out_of_domain`, a related product that covers the point.
-          example: hrrr_alaska_surface
+          example: hrrr_alaska
         reason:
           type: string
           enum: [outside_time_range, unsupported_word, run_not_held, area_too_large, variable_not_in_run]
@@ -16308,14 +16316,14 @@ components:
         rows: [1]
         call:
           method: GET
-          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&max_lat=33.7&max_lon=-111.7&min_lat=33.1&min_lon=-112.6&select=nbm_conus%3Atemperature_2m&sort=-temperature_2m&units=imperial
+          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&max_lat=33.7&max_lon=-111.7&min_lat=33.1&min_lon=-112.6&select=nbm%3Atemperature_2m&sort=-temperature_2m&units=imperial
           query:
             at: '2026-07-14T23:00:00Z'
             max_lat: '33.7'
             max_lon: '-111.7'
             min_lat: '33.1'
             min_lon: '-112.6'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             sort: -temperature_2m
             units: imperial
     SeriesRankArea:
@@ -16330,7 +16338,7 @@ components:
         feature_id:
           type: string
           description: The area's id in `product`; a follow-up read's `area[feature_id]`.
-          example: forecast/ILZ014
+          example: forecast/ILZ104
         name:
           type: string
         state:
@@ -16371,21 +16379,21 @@ components:
             it.
       example:
         product: nws_zones
-        feature_id: forecast/ILZ014
-        name: Cook
+        feature_id: forecast/ILZ104
+        name: Central Cook
         state: IL
-        population: 5087072
+        population: 3526775
         value: 91.4
         upper: 93.1
-        area_km2: 2448
+        area_km2: 1070.6
         call:
           method: GET
-          url: /v1/series?area[feature_id]=forecast%2FILZ014&area[product]=nws_zones&at=2026-07-14T23%3A00%3A00Z&select=nbm_conus%3Atemperature_2m&stats=mean&units=imperial
+          url: /v1/series?area[feature_id]=forecast%2FILZ104&area[product]=nws_zones&at=2026-07-14T23%3A00%3A00Z&select=nbm%3Atemperature_2m&stats=mean&units=imperial
           query:
-            area[feature_id]: forecast/ILZ014
+            area[feature_id]: forecast/ILZ104
             area[product]: nws_zones
             at: '2026-07-14T23:00:00Z'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             stats: mean
             units: imperial
     SeriesRankPlace:
@@ -16499,12 +16507,12 @@ components:
         state: AZ
         call:
           method: GET
-          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&lat=33.4&lon=-112.1&select=nbm_conus%3Atemperature_2m&units=imperial
+          url: /v1/series?at=2026-07-14T23%3A00%3A00Z&lat=33.4&lon=-112.1&select=nbm%3Atemperature_2m&units=imperial
           query:
             at: '2026-07-14T23:00:00Z'
             lat: '33.4'
             lon: '-112.1'
-            select: nbm_conus:temperature_2m
+            select: nbm:temperature_2m
             units: imperial
     IndicesResponse:
       x-stability: experimental
@@ -17169,7 +17177,7 @@ components:
             $ref: '#/components/schemas/SeriesBatchLocation'
         product:
           type: string
-          example: hrrr_surface
+          example: hrrr
         var:
           type: array
           maxItems: 25
@@ -17181,7 +17189,7 @@ components:
           maxItems: 25
           items:
             type: string
-          example: [hrrr_surface:temperature_2m]
+          example: [hrrr:temperature_2m]
         units:
           type: string
           enum: [si, metric, imperial]
@@ -17667,7 +17675,7 @@ components:
       properties:
         product:
           type: string
-          example: nbm_daily_temps
+          example: rtma_conus
         method:
           type: string
           description: The region rule. `point_in_cell` (the native cell holding each feature's representative point) today; a later rule is a new value.
