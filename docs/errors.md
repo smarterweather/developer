@@ -101,8 +101,9 @@ now. Relations today: `device_flow` (401 recommended; also carries
 `onboarding_mcp`, `keyless_x402`, `key_handling`, `errors` (on `401`;
 `403` recommends `get_key`), `claim` (on `402` and trial-route `403`),
 `upgrade`, `pricing`, `usage`, `errors` (on `429`; an [MCP](#mcp) `429`
-for a key's limit carries `pricing` and `errors`, `pricing` recommended,
-and a keyless wallet's carries none), and `coverage`,
+for a key's limit carries `pricing` and `errors`, `pricing` recommended;
+at the test-key limit it carries `get_key` and `errors`, `get_key`
+recommended, and a keyless wallet's carries none), and `coverage`,
 `errors` (on `404`; `coverage` recommended). New relations
 may be added; ignore unknown ones. Every `href` carries
 `utm_source=api&utm_medium=problem-json&utm_campaign=<status>` on the API
@@ -228,9 +229,9 @@ human does open it.
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. An MCP keyless wallet limit carries no `next_steps`. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. Or, on the Developer and Professional plans, the account's test keys used their monthly credits (MCP `reason` `monthly_exceeded`). `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. At the test-key limit both recommend `next_steps.get_key`. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
-| <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on `POST /v1/pois/exposure`). | Split the request. Do not retry as-is. |
+| <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on every `/v1` route that takes a body). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
 | <a id="key-already-created"></a>`key-already-created` | 409 | A token from `npx -y @smarterweather/mcp-onboarding@latest login` or the device grant repeated an `Idempotency-Key` that already created an API key. That key still exists and is not shown again. | Send a new `Idempotency-Key` to create another key. You can revoke the earlier one in the dashboard. |
 | <a id="query-too-slow"></a>`query-too-slow` | 422 | `GET /v1/features/{product_id}`: the read, a `where` read included, did not finish within its time budget (`reason` `query_too_slow`). | Narrow it: a smaller area or box, fewer `area[feature_ids]`, a `filter`, or a lower `limit` (a `where` read lists no features, so `limit` does not narrow it). Do not retry as-is. |
@@ -240,7 +241,7 @@ human does open it.
 | <a id="client-closed-request"></a>`client-closed-request` | 499 | The client closed the connection before the answer was ready (today on `GET /v1/agriculture/growing-degree-days`). Nobody reads this body; it is in the access log and request metrics, not counted as a server error. | None: it describes a request you already abandoned. Send it again if you still need the answer. |
 | <a id="internal"></a>`internal` | 500  | Unhandled server error. Logged with a request id we can look up.                                         | Retry with exponential backoff (max 3); on persistent failure, open a support ticket.  |
 | <a id="upstream"></a>`upstream` | 502  | A backing data source returned an error or an undecodable response.                                      | Retry with exponential backoff. Usually transient.                                    |
-| <a id="service-unavailable"></a>`service-unavailable` | 503  | A dependency needed to authorize or serve the request is temporarily unreachable.                        | Retry with exponential backoff. Never treat as an auth failure.                        |
+| <a id="service-unavailable"></a>`service-unavailable` | 503  | A dependency needed to authorize or serve the request is temporarily unreachable, or the API is at capacity (`Retry-After: 1`). | Honor `Retry-After` when present; otherwise retry with exponential backoff. Never treat as an auth failure. |
 | <a id="trial-mint-unavailable"></a>`trial-mint-unavailable` | 503 | Trial key creation: the daily cap on new trial keys across all callers is reached. `Retry-After: 3600`. | Follow `next_steps.recommended` (`device_flow`) for a regular key, or retry after `Retry-After`. |
 | <a id="timeout"></a>`timeout` | 504  | The handler deadline elapsed before a downstream response arrived.                                       | Retry with exponential backoff. Usually transient.                                    |
 
@@ -273,7 +274,8 @@ control flow.
 | `payload-too-large`, `flag-disabled`, `query-too-slow`, `too-many-features`, `where-no-frame` | No; `query-too-slow` and `too-many-features` after narrowing the request (a `where` read too), `where-no-frame` with another `at`. |
 | `conflict` | Once, after re-reading state. |
 | `client-closed-request` | Not applicable; you closed the request. |
-| `internal`, `upstream`, `service-unavailable`, `timeout`            | Exponential backoff, max 3 retries. |
+| `service-unavailable` | After `Retry-After` when present, otherwise exponential backoff; max 3 retries either way. |
+| `internal`, `upstream`, `timeout` | Exponential backoff, max 3 retries. |
 
 Start retries at 250 ms, double the wait each time up to about 2 s, and
 stop after 3. Spacing retries this way keeps clients from retrying all at
@@ -283,10 +285,12 @@ once after a short upstream outage.
 
 Limits depend on your plan and apply per key: a per-minute limit and a
 daily cap. Both count requests; billing counts credits. Every request
-your key makes counts, whatever its status, except requests to the
-health, status and deprecations endpoints (`/v1/health`, `/v1/status`
-and `/.well-known/deprecations`), which are not rate limited. Three
-more exceptions:
+your key makes counts, whatever its status, except one answered `503`
+before the key is checked or because it could not be checked, one
+answered `403` for a missing scope, and requests to the health, status
+and deprecations endpoints (`/v1/health`, `/v1/status` and
+`/.well-known/deprecations`), which are not rate limited. Three more
+exceptions:
 
 - A request rejected with a `429` uses nothing. A per-minute `429` does
   not use a daily request, and a daily-cap `429` does not use the
@@ -311,11 +315,18 @@ A paid account at its on-demand spending limit gets the same `429` on a
 request that costs credits. `next_steps.upgrade` is the Billing page,
 where you raise the limit. Requests start again about a minute after you
 raise it, or when the billing period renews, so `Retry-After` is one
-minute. Test keys keep working. Until then, requests that cost 0 credits
-stay open, and alerts answer as on the Free plan: at 0 credits, within
-the Free plan's daily alert limit per key. An MCP `get_data` call that
-selects alerts and other data returns the alerts and counts against that
-alert limit instead of the daily cap.
+minute. Test keys keep working, within their own monthly credits. Until
+then, requests that cost 0 credits stay open, and alerts answer as on the
+Free plan: at 0 credits, within the Free plan's daily alert limit per key.
+An MCP `get_data` call that selects alerts and other data returns the
+alerts and counts against that alert limit instead of the daily cap.
+
+On the Developer and Professional plans, the account's test keys share
+monthly credits of their own, as many as the Free plan has. Once they are
+used, a test key's request that costs credits returns the same `429` until
+the 1st at 00:00 UTC. Live keys are not affected. Requests that cost 0
+credits stay open, and alerts, alone or with other data, answer as they do
+at the on-demand spending limit.
 
 Alerts are never refused at the monthly credits or the daily cap, on any
 plan. An alert read is `/v1/alerts`, `/v1/alerts/{id}`,
@@ -326,19 +337,19 @@ on an alert read the `RateLimit-Daily-*` headers show that limit. Past
 it, an alert read returns `429` `rate-limit-exceeded` until 00:00 UTC
 (MCP `reason` `alerts_daily_exceeded`). On a paid plan an alert read
 costs what any read of its shape costs and has no daily limit, unless
-the account is at its on-demand spending limit. The per-minute limit
-applies to alert reads as to every request. After the
-Free credits are used, an MCP `get_data` call that selects alerts and
-other data returns the alerts and marks each other element
-`monthly_exceeded`, with the plans link in its `notes`. Such a call still
-counts against the daily cap, so once the cap is reached it is refused
+the account is at its on-demand spending limit or the key is a test key
+past its monthly credits. The per-minute limit applies to alert reads as
+to every request. After the Free credits are used, an MCP `get_data` call
+that selects alerts and other data returns the alerts and marks each other
+element `monthly_exceeded`, with the plans link in its `notes`. Such a call
+still counts against the daily cap, so once the cap is reached it is refused
 whole, alerts included: send alerts on their own to keep getting them.
 The alert limit is counted on REST and MCP separately, and on REST by
 each server, so a key can sometimes make a few more alert reads in a day
 than the limit.
 
 Daily caps reset at 00:00 UTC. The `RateLimit-*`
-headers on each response show what is left. On a `429`, wait for
+headers on a response show what is left. On a `429`, wait for
 `Retry-After` before you send the next request. Each plan's numbers are
 in the [rate limits table](https://developers.smarterweather.com/pricing/#rate-limits)
 on the pricing page.
@@ -349,7 +360,7 @@ on the pricing page.
 
 <!-- generated:example rate-limit-headers -->
 
-A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only when the key has a daily cap). A response to a request without a valid key, such as a `401`, carries none. The examples are a free key after its first call; `Retry-After` is from a `429`:
+A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only when the key has a daily cap). A response sent before the per-minute limit is checked carries no `RateLimit-*` header: a `401`, a `403` for a missing scope, a `503` before the key is checked or because it could not be checked, or a `429` for used-up monthly credits or the on-demand spending limit. The examples are a free key after its first call; `Retry-After` is from a `429`:
 
 | Header | Example | Meaning |
 | ------ | ------- | ------- |
@@ -360,7 +371,7 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 | `RateLimit-Daily-Limit` | `1000` | Requests per UTC day for this key. |
 | `RateLimit-Daily-Remaining` | `999` | Requests left today. |
 | `RateLimit-Daily-Reset` | `21600` | Seconds until the daily count resets at UTC midnight. |
-| `Retry-After` | `1` (from a 429) | 429 only: seconds to wait before the next request. |
+| `Retry-After` | `1` (from a 429) | On a 429, and on some 503s: seconds to wait before the next request. |
 
 <!-- /generated -->
 
@@ -377,7 +388,7 @@ status per tool call, so key on `type`, then `status`. Argument, location,
 dataset and rate-limit problems add a [`reason`](#reason): `input_validation`,
 `location_required`, `location_conflict`,
 `coordinates_incomplete`, `coordinates_out_of_range`, `location_not_found`,
-`location_ambiguous`, `unknown_dataset`, `map_only`, `rpm_exceeded`, `daily_exceeded`, `monthly_exceeded`, `alerts_daily_exceeded`,
+`location_ambiguous`, `unknown_dataset`, `superseded_product`, `map_only`, `rpm_exceeded`, `daily_exceeded`, `monthly_exceeded`, `alerts_daily_exceeded`,
 `wallet_limited`, or `output_validation` on a `500`. A `payment-required`
 quote carries none. A re-quote after settlement failed carries
 `settlement_rejected` (the facilitator refused your authorization, for
@@ -436,7 +447,8 @@ still have settled: check your wallet before paying again.
   wait, then links to the plans page and to the
   [`rate-limit-exceeded`](#rate-limit-exceeded) entry. Its `next_steps`
   recommends `pricing` and also carries `errors`; at the on-demand
-  spending limit it recommends `upgrade`, the Billing page. A wallet
+  spending limit it recommends `upgrade`, the Billing page; at the
+  test-key limit it recommends `get_key`, with no plans link. A wallet
   over its limit (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
