@@ -5123,6 +5123,14 @@ paths:
         `time_hint`, whatever the window's length; beside one that can, that
         product's elements are `unavailable` with `reason:
         outside_time_range` and `time_hint`, and the others are served.
+        For a run total (the catalog `accumulation: run_total`) that
+        refusal, and a `change` no run serves, names the first product, in
+        the catalog's order, whose total covers the window at every place
+        asked, and `suggested_call` reads it over the same window; no call
+        when none covers the whole request, and no product with a pinned
+        `run`. A read that answers only part of its window says in `notes`,
+        on its last page, where the product stops and which one covers the
+        window.
         `time_hint.earliest_valid` is where every frame is served (the
         catalog `history_complete`), and `suggested_call` reads back that
         far. A product with a `time.history_start` holds nothing earlier:
@@ -7367,8 +7375,8 @@ components:
         `outside_time_range`, the runs considered newest first with their
         first and last frames in `notes`), and a request of which nothing
         was read is that `400`, the runs in `valid_values` (a pinned run:
-        that run, and a `suggested_call` without it). Both ends served by
-        one frame is `invalid_operator`: widen the window. Beside an element
+        that run alone, and no `suggested_call`). Both ends served by one
+        frame is `invalid_operator`: widen the window. Beside an element
         that was read, such an element is instead `unavailable` (reason
         `outside_time_range`), and it is not billed.
       style: form
