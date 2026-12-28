@@ -9569,8 +9569,10 @@ components:
           description: |
             When the alert stops being active; null means in effect until
             further notice. With a null `ends`, a time here is when the
-            alert's message expires, not a stated end. Left out when it is
-            not known; a null `ends` may then be either kind.
+            alert's message expires, not a stated end. Left out, never sent as
+            null, when it is not known: read a missing `active_until` as
+            unknown, not as until further notice; a null `ends` may then be
+            either kind.
         enter_distance:
           type: number
           minimum: 0
@@ -11072,14 +11074,14 @@ components:
           description: Issuing NWS office identifier.
         status:
           type: string
-          description: Alert lifecycle status (e.g., `Actual`, `Exercise`, `Test`).
+          description: '`active`, `cancelled` or `expired`.'
         onset:
           type: string
           format: date-time
         ends:
           type: [string, "null"]
           format: date-time
-          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end; `active_until` then says whether the alert is in effect until further notice. History reads of earlier messages may carry `expires`.
         effective:
           type: string
           format: date-time
@@ -11090,7 +11092,19 @@ components:
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
+          description: "`ends` when NWS states one, else when the alert's current message expires; never null. When NWS states no end it is not the alert's end: an alert in effect until further notice stays in effect past it."
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice, whatever `ends` holds. With a null `ends`, a time
+            here is when the alert's message expires, not a stated end. It can
+            be earlier than `ends`: a routine marine forecast is replaced by
+            its next issuance, a new alert, and `ends` is still when the
+            hazard ends. Left out, never sent as null, when it is not known:
+            read a missing `active_until` as unknown, not as until further
+            notice; a null `ends` may then be either kind.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -11158,7 +11172,7 @@ components:
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         status:
           type: string
-          description: Alert lifecycle status (e.g., `Actual`, `Exercise`, `Test`).
+          description: '`active`, `cancelled` or `expired`.'
         event:
           type: string
           example: "Severe Thunderstorm Warning"
@@ -11198,11 +11212,25 @@ components:
         ends:
           type: [string, "null"]
           format: date-time
-          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end; `active_until` then says whether the alert is in effect until further notice. History reads of earlier messages may carry `expires`.
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
+          description: "`ends` when NWS states one, else when the alert's current message expires; never null. When NWS states no end it is not the alert's end: an alert in effect until further notice stays in effect past it."
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice, whatever `ends` holds. With a null `ends`, a time
+            here is when the alert's message expires, not a stated end. It can
+            be earlier than `ends`: a routine marine forecast is replaced by
+            its next issuance, a new alert, and `ends` is still when the
+            hazard ends. Read it with `status`: a cancelled alert still
+            carries a time, which may be ahead. Left out, never sent as null,
+            when it is not known: read a missing `active_until` as unknown,
+            not as until further notice; a null `ends` may then be either
+            kind.
         area_desc:
           type: string
           description: Human-readable affected area.
