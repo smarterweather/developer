@@ -7365,10 +7365,12 @@ components:
         source failed to read is a `503`. When no run serves the window,
         every element missing it is `unavailable` (reason
         `outside_time_range`, the runs considered newest first with their
-        first and last frames in `notes`), and a request no element
-        answers is that `400`, the runs in `valid_values` (a pinned run:
+        first and last frames in `notes`), and a request of which nothing
+        was read is that `400`, the runs in `valid_values` (a pinned run:
         that run, and a `suggested_call` without it). Both ends served by
-        one frame is `invalid_operator`: widen the window.
+        one frame is `invalid_operator`: widen the window. Beside an element
+        that was read, such an element is instead `unavailable` (reason
+        `outside_time_range`), and it is not billed.
       style: form
       explode: true
       schema:
