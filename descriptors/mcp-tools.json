@@ -1063,7 +1063,8 @@
                         "climatology",
                         "named_source",
                         "pinned_run",
-                        "finest_step_reaching_time"
+                        "finest_step_reaching_time",
+                        "finest_grid_reaching_time"
                       ]
                     },
                     "data_age_seconds": {
@@ -3451,7 +3452,7 @@
             }
           },
           "resolved": {
-            "description": "Map: per standard_name in select or isolines (isolines: true), the layer drawn (finest step that reaches the time), its step (ISO duration) and how far its frames reach, an instant: ahead_to for a forecast (its last frame), back_to for an observed layer (its first frame; its newest is the latest observed), the finer layers passed over (passed: their ahead_to is before the time) and the other layers drawing the name here (others).",
+            "description": "Map: per standard_name in select or isolines (isolines: true), the layer drawn (finest step that reaches the time; a run total: the finest grid), its step (ISO duration) and how far its frames reach, an instant: ahead_to for a forecast (its last frame), back_to for an observed layer (its first frame; its newest is the latest observed), the finer layers passed over (passed: their ahead_to is before the time) and the other layers drawing the name here (others).",
             "type": "array",
             "items": {
               "type": "object",
@@ -3526,7 +3527,7 @@
                   }
                 },
                 "source_basis": {
-                  "description": "How the layer was picked: finest_step_reaching_time for a standard name.",
+                  "description": "How the layer was picked: finest_step_reaching_time for a standard name, finest_grid_reaching_time for a run total.",
                   "type": "string",
                   "enum": [
                     "observed",
@@ -3538,7 +3539,8 @@
                     "climatology",
                     "named_source",
                     "pinned_run",
-                    "finest_step_reaching_time"
+                    "finest_step_reaching_time",
+                    "finest_grid_reaching_time"
                   ]
                 }
               },
@@ -4005,7 +4007,8 @@
                     "climatology",
                     "named_source",
                     "pinned_run",
-                    "finest_step_reaching_time"
+                    "finest_step_reaching_time",
+                    "finest_grid_reaching_time"
                   ]
                 }
               },

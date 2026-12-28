@@ -5082,8 +5082,9 @@ paths:
           except with `sort` and for a 12-hour high or low; any other is the
           latest at or before it. `times` holds the values' own times (for an
           amount, the end of its period; for a daily total, its start), so
-          variables read together can return more than one time. A date on a
-          daily product is that day instead: each
+          variables read together can return more than one time. A value
+          that is missing is `null`, or the element is `unavailable`. A date
+          on a daily product is that day instead: each
           variable's value stamped on that UTC date, whatever hour the
           product stamps it (a high at 12Z, a low at 00Z), so a read of
           several variables can hold more than one time. Not with `run`.
@@ -7285,7 +7286,7 @@ components:
       name: at
       in: query
       required: false
-      description: 'One instant (RFC 3339, or a date for its UTC midnight): each variable''s value for that instant. A forecast value over a period, such as a rain or snow amount, is the one whose period includes the instant, except with `sort` and for a 12-hour high or low; any other is the latest at or before it. `times` holds the values'' own times (for an amount, the end of its period; for a daily total, its start), so variables read together can return more than one time. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
+      description: 'One instant (RFC 3339, or a date for its UTC midnight): each variable''s value for that instant. A forecast value over a period, such as a rain or snow amount, is the one whose period includes the instant, except with `sort` and for a 12-hour high or low; any other is the latest at or before it. `times` holds the values'' own times (for an amount, the end of its period; for a daily total, its start), so variables read together can return more than one time. A value that is missing is `null`, or the element is `unavailable`. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
       schema:
         type: string
       example: '2026-10-14T15:00:00Z'
