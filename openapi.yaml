@@ -5120,7 +5120,18 @@ paths:
         products refused, the newest run all of them hold; one that drops
         `run` when none is known); beside one that can, its elements are
         `unavailable` with reason `run_not_held`. It returns that run alone, with only its own leads;
-        without it, each valid time holds the newest run that reaches it.
+        without it, each valid time holds the newest run that reaches it,
+        except in a selection with a run total (the catalog `accumulation:
+        run_total`), read from one run: the newest that holds the whole
+        window at every place asked, the run `change` reads, so the last
+        value less the first is that change. Its window ends on the frames
+        that serve its two ends, at most half a step outside it, and a
+        frame the run lacks has null values. Where no held run holds the
+        whole window, the one that holds most of it is read, and `notes`
+        says how many hours before it are left out; where none reaches the
+        window, the element is `unavailable` and `notes` says so. A page
+        whose run is no longer held is a `400` `run_not_held` to send again
+        without `cursor`.
         With `stats` or `windows`, `run` reduces the whole run
         and takes no other time word. A window entirely past a forecast's
         `horizon`, or before an analysis's `history` (the catalog
@@ -7264,7 +7275,9 @@ components:
         Without `run`, each valid time holds the newest run that reaches
         it, so a shorter newest run is followed by an older, longer one;
         `run_spans` says which run serves which times and `notes` where
-        the run changes. With `run`, that run alone, with only its own
+        the run changes. A run total (`accumulation: run_total`) counts
+        from its run's start, so it is read from one run, the newest that
+        holds the whole window. With `run`, that run alone, with only its own
         leads. A product whose catalog declares `time.run_history` holds
         a run until the first 00:00 UTC after its start plus
         `run_history`; a product without it is not gated. An older run,
@@ -16270,7 +16283,8 @@ components:
           description: >-
             A forecast read without `run` whose values mix model runs: each
             valid time holds the newest run that reaches it, so a shorter
-            newest run is followed by an older, longer one. One item per run
+            newest run is followed by an older, longer one (a run total is
+            read from one run, so it has none). One item per run
             per contiguous stretch of valid time it serves, across the
             variables (and along a path, the samples); items may overlap
             where variables or places at one time come from different runs.
