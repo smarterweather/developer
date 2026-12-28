@@ -151,8 +151,7 @@ counts as no key: free tools answer, and `get_data` returns a price
 instead of data.
 
 <https://developers.smarterweather.com/mcp-server/setup/> has one-click
-Add to Cursor and Add to VS Code buttons and a button that copies the
-Claude Code command.
+Add to Cursor and Add to VS Code buttons.
 
 ### Troubleshooting
 
