@@ -1304,6 +1304,13 @@ paths:
         updates) or a `message_id` (one NWS message in that alert);
         callers do not need to disambiguate.
 
+        NWS can move an alert's areas to another alert of the same
+        event. The first alert's ids then return the alert that took
+        over, with its own ids, status, text and area.
+        The old ids stop working (404) a day or more after the first
+        alert's own end, even while the alert that took over is in
+        effect: keep the `group_id` the answer gives.
+
         ### Caching
 
         A successful response carries `Cache-Control: max-age=60`, so
@@ -11187,7 +11194,9 @@ components:
           type: string
           description: |
             The alert's canonical id, stable across its updates (the NWS
-            id of its first message).
+            id of its first message). Not the id you asked for when
+            that is a `message_id`, or when NWS moved the alert's areas
+            to another alert of the same event: that alert is returned.
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         message_id:
           type: string
@@ -11195,7 +11204,11 @@ components:
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         status:
           type: string
-          description: '`active`, `cancelled` or `expired`.'
+          description: |
+            `active`, `cancelled` or `expired`. `cancelled` means that
+            NWS cancelled or replaced the alert. When NWS moves the
+            alert's areas to another alert of the same event, that alert
+            is returned, with its own status.
         event:
           type: string
           example: "Severe Thunderstorm Warning"
