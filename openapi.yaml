@@ -16223,6 +16223,9 @@ components:
             `step` over a window longer than 16 days, which covers the
             first 16 days only, or the rest for a variable with no value
             in them (the response is then `truncated`).
+            Another is a forecast amount, such as hourly rain, that has no
+            value for some of the window's hours; no value does not mean
+            zero.
           items:
             type: string
         area:
