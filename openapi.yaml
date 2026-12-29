@@ -8539,9 +8539,9 @@ components:
         now. Every other key is a link relation (`device_flow`,
         `get_key`, `quickstart`, `agents`, `onboarding_mcp`,
         `keyless_x402`, `key_handling`, `errors`, `upgrade`, `pricing`,
-        `usage`, `claim`, `coverage`) whose value is a `ProblemNextStepLink`. New
-        relations may be added over time; unknown relations MUST be
-        ignored.
+        `usage`, `claim`, `coverage`, `wait`) whose value is a
+        `ProblemNextStepLink`. New relations may be added over time;
+        unknown relations MUST be ignored.
       required: [recommended]
       properties:
         recommended:
@@ -18287,9 +18287,16 @@ components:
             $ref: '#/components/schemas/Problem'
     Problem429:
       description: |
-        Rate limit exceeded. Carries a `next_steps` extension
-        (`recommended: upgrade`, plus `pricing` and `usage`) telling the
-        caller how to lift the limit.
+        Rate limit exceeded. Carries a `next_steps` extension.
+        `recommended` names what to do:
+
+        - `wait`: the per-minute limit. Wait for `Retry-After`, then send
+          the request again.
+        - `upgrade`: the daily cap, the Free plan's monthly credits or
+          daily alert limit, or a paid account's on-demand spending limit.
+          The link is the Billing page.
+        - `get_key`: a paid plan's test keys have used their monthly
+          credits. Use a live key.
 
         A plan with a monthly credit pool (Free) is also refused here once
         the account has used this month's credits, counted across all its
@@ -18347,19 +18354,16 @@ components:
             status: 429
             detail: "You have exceeded your API rate limit. Slow your request rate. Retry after the Retry-After / RateLimit-Reset headers."
             next_steps:
-              recommended: upgrade
+              recommended: wait
               errors:
                 href: "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api"
                 description: "What every problem type means and what to do next."
               pricing:
                 href: "https://developers.smarterweather.com/pricing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
                 description: "Tiers, rate limits, daily and monthly quotas."
-              upgrade:
-                href: "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-                description: "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
-              usage:
-                href: "https://developers.smarterweather.com/dashboard/usage?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-                description: "See this key's usage against its limits."
+              wait:
+                href: "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api#rate-limit-exceeded"
+                description: "Wait the number of seconds in Retry-After (retry_after_seconds on MCP), then send the request again."
     TrialEnded:
       description: |
         Trial key free value ended (lifetime cap spent or key clock

@@ -64,19 +64,16 @@ Retry-After: 1
   "detail": "You have exceeded your API rate limit. Slow your request rate. Retry after the Retry-After / RateLimit-Reset headers.",
   "instance": "/v1/weather",
   "next_steps": {
-    "recommended": "upgrade",
-    "upgrade": {
-      "href": "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api",
-      "description": "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
+    "recommended": "wait",
+    "wait": {
+      "href": "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api#rate-limit-exceeded",
+      "description": "Wait the number of seconds in Retry-After (retry_after_seconds on MCP), then send the request again."
     },
     "errors": {
       "href": "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api"
     },
     "pricing": {
       "href": "https://developers.smarterweather.com/pricing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-    },
-    "usage": {
-      "href": "https://developers.smarterweather.com/dashboard/usage?utm_campaign=429&utm_medium=problem-json&utm_source=api"
     }
   }
 }
@@ -100,12 +97,13 @@ now. Relations today: `device_flow` (401 recommended; also carries
 `mint_endpoint`), `get_key`, `quickstart`, `agents`,
 `onboarding_mcp`, `keyless_x402`, `key_handling`, `errors` (on `401`;
 `403` recommends `get_key`), `claim` (on `402` and trial-route `403`),
-`upgrade`, `pricing`, `usage`, `errors` (on `429`; an [MCP](#mcp) `429`
-for a key's limit carries `pricing` and `errors`, `pricing` recommended;
-at the test-key limit it carries `get_key` and `errors`, `get_key`
-recommended, and a keyless wallet's carries none), and `coverage`,
-`errors` (on `404`; `coverage` recommended). New relations
-may be added; ignore unknown ones. Every `href` carries
+`wait`, `pricing`, `errors` (on a per-minute `429`, REST and [MCP](#mcp);
+`wait` recommended), `upgrade`, `pricing`, `usage`, `errors` (on any
+other `429`; an [MCP](#mcp) `429` for a key's limit carries `pricing` and
+`errors`, `pricing` recommended; at the test-key limit it carries
+`get_key` and `errors`, `get_key` recommended, and a keyless wallet's
+carries none), and `coverage`, `errors` (on `404`; `coverage`
+recommended). New relations may be added; ignore unknown ones. Every `href` carries
 `utm_source=api&utm_medium=problem-json&utm_campaign=<status>` on the API
 and `utm_source=mcp&utm_medium=mcp&utm_campaign=<response>` on the
 Weather MCP. Grant
@@ -229,7 +227,7 @@ human does open it.
 | <a id="not-found"></a>`not-found` | 404  | The resource does not exist. A place that matches no US location also carries `next_steps.coverage`.      | Treat as permanent.                                                                   |
 | <a id="outside-coverage"></a>`outside-coverage` | 404 | The point or place is outside the 50 US states and DC. | Do not retry; follow `next_steps.coverage`. |
 | <a id="too-many-requests"></a>`too-many-requests` | 429 | A per-minute or per-day limit reached on a surface that is not scoped to a key. | Honor `Retry-After`; exponential backoff on subsequent hits. |
-| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. Or, on the Developer and Professional plans, the account's test keys used their monthly credits (MCP `reason` `monthly_exceeded`). `next_steps` says how to lift it. | Honor `Retry-After` / `RateLimit-Reset`. A REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. At the test-key limit both recommend `next_steps.get_key`. An MCP keyless wallet limit carries no `next_steps`. |
+| <a id="rate-limit-exceeded"></a>`rate-limit-exceeded` | 429 | Your API key exceeded its per-minute or per-day limit, and `RateLimit-*` headers say which. Or, on the Free plan, the account used its monthly credits: that `429` carries `Retry-After` to the 1st at 00:00 UTC and no `RateLimit-*` headers, and an MCP result's `reason` is `monthly_exceeded`. Or, on the Free plan, the key reached its daily alert limit (MCP `reason` `alerts_daily_exceeded`). Or a paid account is at its on-demand spending limit: an MCP result's `reason` is then `monthly_exceeded`. Or, on the Developer and Professional plans, the account's test keys used their monthly credits (MCP `reason` `monthly_exceeded`). `next_steps` says what to do next. | Honor `Retry-After` / `RateLimit-Reset`. At the per-minute limit, REST and MCP both recommend `next_steps.wait`: wait, then send the request again. At the other limits a REST response recommends `next_steps.upgrade` to raise the limit; an MCP result for a key recommends `next_steps.pricing`, the plans page. At the on-demand spending limit both recommend `next_steps.upgrade`, the Billing page. At the test-key limit both recommend `next_steps.get_key`. An MCP keyless wallet limit carries no `next_steps`. |
 | <a id="trial-mint-rate-limited"></a>`trial-mint-rate-limited` | 429 | Trial key creation: this IP reached its daily cap on new trial keys. `Retry-After` counts down to UTC midnight. | Reuse the trial key you already created, or follow `next_steps.recommended` (`device_flow`) to get a regular key. |
 | <a id="payload-too-large"></a>`payload-too-large` | 413 | The request body exceeded the endpoint's cap (1 MiB on every `/v1` route that takes a body). | Split the request. Do not retry as-is. |
 | <a id="conflict"></a>`conflict` | 409 | The write conflicts with current state. On `GET /v1/features/{product_id}`, `reason` `cursor_stale`: the data changed between pages. | Re-read state and retry once if the conflict is stale; for `cursor_stale`, page again from the start (`suggested_call` drops the cursor). |
@@ -448,10 +446,11 @@ still have settled: check your wallet before paying again.
   you can show a person. It says when the limit resets or how long to
   wait, then links to the plans page and to the
   [`rate-limit-exceeded`](#rate-limit-exceeded) entry. Its `next_steps`
-  recommends `pricing` and also carries `errors`; at the on-demand
-  spending limit it recommends `upgrade`, the Billing page; at the
-  test-key limit it recommends `get_key`, with no plans link. A wallet
-  over its limit (`reason` `wallet_limited`) gets no `next_steps`.
+  recommends `pricing` and also carries `errors`; at the per-minute
+  limit it recommends `wait`; at the on-demand spending limit it
+  recommends `upgrade`, the Billing page; at the test-key limit it
+  recommends `get_key`, with no plans link. A wallet over its limit
+  (`reason` `wallet_limited`) gets no `next_steps`.
 - A result for a call with a key carries `_meta["smarterweather.dev/budget"]`
   holding the [rate-limit header](#rate-limit-headers) values under their
   REST names. On a trial key, `search_data`, `describe_data`,

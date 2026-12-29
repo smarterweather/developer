@@ -353,10 +353,12 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 <!-- /generated -->
 
 When you exceed the limit the API returns **HTTP 429** with a
-`Retry-After` header (seconds) and a `next_steps` block whose
-`recommended` link (`upgrade`) is how to raise the limit. Back off for
-that many seconds before you retry. Don't retry sooner than the header
-says; repeated violations raise a support flag.
+`Retry-After` header (seconds) and a `next_steps` block. Its
+`recommended` link says what to do: `wait` at the per-minute limit,
+`upgrade` at the daily cap or the Free plan's monthly credits, or
+`get_key` once a paid plan's test keys have used their monthly credits.
+Back off for that many seconds before you retry. Don't retry sooner than
+the header says; repeated violations raise a support flag.
 
 ```ts
 if (res.status === 429) {
