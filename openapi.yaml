@@ -7338,8 +7338,10 @@ components:
         product's variables that take it. A total since the model run
         started takes no `sum`, `mean`, `min` or `cumulative` (a `400`
         `invalid_operator` suggesting `max`), and a whole product asked
-        for one of them leaves such totals out and names them in `notes`.
-        A variable stating its own
+        for one of them leaves such totals out and names them in
+        `notes`. Read with a `where`, it leaves out their whole group,
+        with a model's `snow_depth` where that is in it. A variable
+        stating its own
         catalog `time` tiles its frames only through its `time.horizon`
         from each run (never, when its `period` is shorter than its
         `time.step`): a sum of it (`sum`, `cumulative:sum`,
