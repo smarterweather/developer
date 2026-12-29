@@ -71,9 +71,10 @@ If you cannot run the CLI:
    (`npx -y @smarterweather/mcp-onboarding`) uses a loopback callback on
    port `3334` — keep that port free. Cursor's native `cursor://` OAuth
    against Clerk is broken; prefer the stdio bridge for gated tools.
-4. Call `create_api_key` (idempotent). Via the stdio bridge the key is
-   written to `.env` and not returned. Prefer CLI `login` when a human
-   can approve a device code.
+4. Call `create_api_key`. Via the stdio bridge the key is written to
+   `.env` and not returned. On any other connection it returns a one-time
+   link: give it to the person, who opens it to get the key. Prefer CLI
+   `login` when a human can approve a device code.
 5. Call `configure_mcp`. Cursor gets `envFile: ${workspaceFolder}/.env`;
    Claude Desktop gets `SMARTERWEATHER_ENV_FILE` pointing at the project
    `.env` (a path, never the key). Never paste `sw_live_` / `sw_test_`

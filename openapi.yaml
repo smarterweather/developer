@@ -5076,9 +5076,15 @@ paths:
         - `start` and `end` (RFC 3339, at most 16 days apart), applied
           exactly as given: a daily row stamped at 00:00Z is outside a
           window that starts later that day.
-        - `at` (RFC 3339, or a date for its UTC midnight): the one frame in
-          effect at that instant, the latest at or before it within one
-          frame step. A date on a daily product is that day instead: each
+        - `at` (RFC 3339, or a date for its UTC midnight): each variable's
+          value for that instant. A forecast value over a period, such as a
+          rain or snow amount, is the one whose period includes the instant,
+          except with `sort` and for a 12-hour high or low; any other is the
+          latest at or before it. `times` holds the values' own times (for an
+          amount, the end of its period; for a daily total, its start), so
+          variables read together can return more than one time. A value
+          that is missing is `null`, or the element is `unavailable`. A date
+          on a daily product is that day instead: each
           variable's value stamped on that UTC date, whatever hour the
           product stamps it (a high at 12Z, a low at 00Z), so a read of
           several variables can hold more than one time. Not with `run`.
@@ -5114,7 +5120,18 @@ paths:
         products refused, the newest run all of them hold; one that drops
         `run` when none is known); beside one that can, its elements are
         `unavailable` with reason `run_not_held`. It returns that run alone, with only its own leads;
-        without it, each valid time holds the newest run that reaches it.
+        without it, each valid time holds the newest run that reaches it,
+        except in a selection with a run total (the catalog `accumulation:
+        run_total`), read from one run: the newest that holds the whole
+        window at every place asked, the run `change` reads, so the last
+        value less the first is that change. Its window ends on the frames
+        that serve its two ends, at most half a step outside it, and a
+        frame the run lacks has null values. Where no held run holds the
+        whole window, the one that holds most of it is read, and `notes`
+        says how many hours before it are left out; where none reaches the
+        window, the element is `unavailable` and `notes` says so. A page
+        whose run is no longer held is a `400` `run_not_held` to send again
+        without `cursor`.
         With `stats` or `windows`, `run` reduces the whole run
         and takes no other time word. A window entirely past a forecast's
         `horizon`, or before an analysis's `history` (the catalog
@@ -5123,6 +5140,14 @@ paths:
         `time_hint`, whatever the window's length; beside one that can, that
         product's elements are `unavailable` with `reason:
         outside_time_range` and `time_hint`, and the others are served.
+        For a run total (the catalog `accumulation: run_total`) that
+        refusal, and a `change` no run serves, names the first product, in
+        the catalog's order, whose total covers the window at every place
+        asked, and `suggested_call` reads it over the same window; no call
+        when none covers the whole request, and no product with a pinned
+        `run`. A read that answers only part of its window says in `notes`,
+        on its last page, where the product stops and which one covers the
+        window.
         `time_hint.earliest_valid` is where every frame is served (the
         catalog `history_complete`), and `suggested_call` reads back that
         far. A product with a `time.history_start` holds nothing earlier:
@@ -7250,7 +7275,9 @@ components:
         Without `run`, each valid time holds the newest run that reaches
         it, so a shorter newest run is followed by an older, longer one;
         `run_spans` says which run serves which times and `notes` where
-        the run changes. With `run`, that run alone, with only its own
+        the run changes. A run total (`accumulation: run_total`) counts
+        from its run's start, so it is read from one run, the newest that
+        holds the whole window. With `run`, that run alone, with only its own
         leads. A product whose catalog declares `time.run_history` holds
         a run until the first 00:00 UTC after its start plus
         `run_history`; a product without it is not gated. An older run,
@@ -7272,7 +7299,7 @@ components:
       name: at
       in: query
       required: false
-      description: 'One instant (RFC 3339, or a date for its UTC midnight); the frame in effect then. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
+      description: 'One instant (RFC 3339, or a date for its UTC midnight): each variable''s value for that instant. A forecast value over a period, such as a rain or snow amount, is the one whose period includes the instant, except with `sort` and for a 12-hour high or low; any other is the latest at or before it. `times` holds the values'' own times (for an amount, the end of its period; for a daily total, its start), so variables read together can return more than one time. A value that is missing is `null`, or the element is `unavailable`. A date on a daily product is that day: each variable''s value stamped on that UTC date, at its own stamp. Not with `hours`, `start`/`end` or `run`.'
       schema:
         type: string
       example: '2026-10-14T15:00:00Z'
@@ -7310,7 +7337,9 @@ components:
         drops the token, or, for a whole product, keeps it and selects the
         product's variables that take it. A total since the model run
         started takes no `sum`, `mean`, `min` or `cumulative` (a `400`
-        `invalid_operator` suggesting `max`). A variable stating its own
+        `invalid_operator` suggesting `max`), and a whole product asked
+        for one of them leaves such totals out and names them in `notes`.
+        A variable stating its own
         catalog `time` tiles its frames only through its `time.horizon`
         from each run (never, when its `period` is shorter than its
         `time.step`): a sum of it (`sum`, `cumulative:sum`,
@@ -7365,10 +7394,12 @@ components:
         source failed to read is a `503`. When no run serves the window,
         every element missing it is `unavailable` (reason
         `outside_time_range`, the runs considered newest first with their
-        first and last frames in `notes`), and a request no element
-        answers is that `400`, the runs in `valid_values` (a pinned run:
-        that run, and a `suggested_call` without it). Both ends served by
-        one frame is `invalid_operator`: widen the window.
+        first and last frames in `notes`), and a request of which nothing
+        was read is that `400`, the runs in `valid_values` (a pinned run:
+        that run alone, and no `suggested_call`). Both ends served by one
+        frame is `invalid_operator`: widen the window. Beside an element
+        that was read, such an element is instead `unavailable` (reason
+        `outside_time_range`), and it is not billed.
       style: form
       explode: true
       schema:
@@ -9559,8 +9590,10 @@ components:
           description: |
             When the alert stops being active; null means in effect until
             further notice. With a null `ends`, a time here is when the
-            alert's message expires, not a stated end. Left out when it is
-            not known; a null `ends` may then be either kind.
+            alert's message expires, not a stated end. Left out, never sent as
+            null, when it is not known: read a missing `active_until` as
+            unknown, not as until further notice; a null `ends` may then be
+            either kind.
         enter_distance:
           type: number
           minimum: 0
@@ -11062,14 +11095,14 @@ components:
           description: Issuing NWS office identifier.
         status:
           type: string
-          description: Alert lifecycle status (e.g., `Actual`, `Exercise`, `Test`).
+          description: '`active`, `cancelled` or `expired`.'
         onset:
           type: string
           format: date-time
         ends:
           type: [string, "null"]
           format: date-time
-          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end; `active_until` then says whether the alert is in effect until further notice. History reads of earlier messages may carry `expires`.
         effective:
           type: string
           format: date-time
@@ -11080,7 +11113,19 @@ components:
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
+          description: "`ends` when NWS states one, else when the alert's current message expires; never null. When NWS states no end it is not the alert's end: an alert in effect until further notice stays in effect past it."
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice, whatever `ends` holds. With a null `ends`, a time
+            here is when the alert's message expires, not a stated end. It can
+            be earlier than `ends`: a routine marine forecast is replaced by
+            its next issuance, a new alert, and `ends` is still when the
+            hazard ends. Left out, never sent as null, when it is not known:
+            read a missing `active_until` as unknown, not as until further
+            notice; a null `ends` may then be either kind.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -11148,7 +11193,7 @@ components:
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         status:
           type: string
-          description: Alert lifecycle status (e.g., `Actual`, `Exercise`, `Test`).
+          description: '`active`, `cancelled` or `expired`.'
         event:
           type: string
           example: "Severe Thunderstorm Warning"
@@ -11188,11 +11233,25 @@ components:
         ends:
           type: [string, "null"]
           format: date-time
-          description: When the hazard ends, as NWS states it. May be null when NWS states no end (until further notice); `expiration` holds the end of the alert's window either way. History reads of earlier messages may carry `expires`.
+          description: When the hazard ends, as NWS states it. May be null when NWS states no end; `active_until` then says whether the alert is in effect until further notice. History reads of earlier messages may carry `expires`.
         expiration:
           type: string
           format: date-time
-          description: The end of the alert's window, never null; `ends` when NWS states one, else `expires`.
+          description: "`ends` when NWS states one, else when the alert's current message expires; never null. When NWS states no end it is not the alert's end: an alert in effect until further notice stays in effect past it."
+        active_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the alert stops being active; null means in effect until
+            further notice, whatever `ends` holds. With a null `ends`, a time
+            here is when the alert's message expires, not a stated end. It can
+            be earlier than `ends`: a routine marine forecast is replaced by
+            its next issuance, a new alert, and `ends` is still when the
+            hazard ends. Read it with `status`: a cancelled alert still
+            carries a time, which may be ahead. Left out, never sent as null,
+            when it is not known: read a missing `active_until` as unknown,
+            not as until further notice; a null `ends` may then be either
+            kind.
         area_desc:
           type: string
           description: Human-readable affected area.
@@ -16224,7 +16283,8 @@ components:
           description: >-
             A forecast read without `run` whose values mix model runs: each
             valid time holds the newest run that reaches it, so a shorter
-            newest run is followed by an older, longer one. One item per run
+            newest run is followed by an older, longer one (a run total is
+            read from one run, so it has none). One item per run
             per contiguous stretch of valid time it serves, across the
             variables (and along a path, the samples); items may overlap
             where variables or places at one time come from different runs.

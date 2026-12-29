@@ -108,6 +108,19 @@ passes no key, so none lands in `~/.claude.json`:
 claude mcp add smarterweather -- npx -y @smarterweather/mcp-weather@latest
 ```
 
+This adds the server to this project only, and only for you. To share it
+with your team, run this from the project root instead. It writes the
+project's `.mcp.json`:
+
+```bash
+claude mcp add --scope project smarterweather -- npx -y @smarterweather/mcp-weather@latest
+```
+
+The file holds no key, so you can commit it. Each person runs `login`,
+or `trial --accept-terms` once the terms are accepted, to put their own
+key in the project's `.env`. Start Claude Code from the project root, and
+approve the server when asked.
+
 Remote HTTP: clients that send headers to remote MCP servers can skip
 the bridge and connect to `https://mcp.smarterweather.com` directly
 (Cursor syntax shown):
@@ -138,8 +151,7 @@ counts as no key: free tools answer, and `get_data` returns a price
 instead of data.
 
 <https://developers.smarterweather.com/mcp-server/setup/> has one-click
-Add to Cursor and Add to VS Code buttons and a button that copies the
-Claude Code command.
+Add to Cursor and Add to VS Code buttons.
 
 ### Troubleshooting
 
@@ -149,12 +161,11 @@ Claude Code command.
   path of the system `npx`, or adding
   `"env": { "NPM_CONFIG_PREFIX": "<node install prefix>" }`.
 - Claude Code can't find the key: start `claude` from the project
-  root, or re-add the server with the path to the `.env` (a path,
-  never the key):
-
-  ```bash
-  claude mcp remove smarterweather && claude mcp add smarterweather -e SMARTERWEATHER_ENV_FILE=/absolute/path/to/your/project/.env -- npx -y @smarterweather/mcp-weather@latest
-  ```
+  root, or re-add the server there with the path to the `.env` (a path,
+  never the key). Run `claude mcp remove --scope local smarterweather`, then
+  `claude mcp add smarterweather -e SMARTERWEATHER_ENV_FILE=/absolute/path/to/your/project/.env -- npx -y @smarterweather/mcp-weather@latest`.
+  If the first says there is no such server, run the second anyway.
+  Neither changes a shared `.mcp.json`.
 - Streamable HTTP + OAuth failing with "does not support dynamic client
   registration": use the stdio bridge instead for gated tools.
 
