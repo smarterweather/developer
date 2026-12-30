@@ -10,6 +10,7 @@ import {
   startTrial,
   startTrialTool,
   TERMS_URL,
+  trialClaimUrlAgain,
   trialConsume,
   trialConsumeMcp,
   trialNextStep,
@@ -237,6 +238,7 @@ describe('startTrialTool', () => {
     expect(mintBody).toMatchObject({ accept_terms: true });
     expect(result).toMatchObject({ status: 'ok', terms_url: TERMS_URL });
     expect(result).not.toHaveProperty('claim_note');
+    expect(result).not.toHaveProperty('claim_url_again');
     expect(JSON.stringify(result).includes(FAKE)).toBe(false);
     expect(readFileSync(join(dir, '.env'), 'utf8')).toContain(FAKE);
   });
@@ -274,6 +276,7 @@ describe('startTrialTool', () => {
     expect(Object.keys(result)).toEqual(
       expect.arrayContaining(['warning', 'claim_url', 'claim_expires_at', 'expires_at', 'limits']),
     );
+    expect(result).toHaveProperty('claim_url_again', trialClaimUrlAgain(envPath));
     expect(Object.entries(result).at(-1)).toEqual([
       'next_step',
       trialNextStep(envPath, envFile === undefined),
@@ -299,24 +302,30 @@ describe('consume lines', () => {
     );
     const bin = join(root, 'bin');
     mkdirSync(bin);
-    writeFileSync(join(bin, 'curl'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CURL_ARGS"\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'curl'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CURL_ARGS"\nprintf %s "$CURL_PRINTS"\n', { mode: 0o755 });
 
-    for (const [line, url] of [
+    const claim = 'x-trial-claim-url: https://smarterweather.com/claim#ticket=sw_claim_abc\r\n';
+    const headers = (extra: string) => `HTTP/2 200 \r\ncontent-type: application/json\r\n${extra}x-request-id: 1\r\n\r\n`;
+    const again = trialClaimUrlAgain(envPath);
+    const catalog = 'https://api.smarterweather.com/v1/catalog';
+    for (const [line, url, curlPrints = '', prints = '', exit = 0] of [
       [trialConsume(envPath).split('. Do not cat')[0], 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'],
       [trialConsumeMcp(envPath), 'https://mcp.smarterweather.com/'],
-    ]) {
+      [again, catalog, headers(claim), claim],
+      [again, catalog, headers(''), '', 1],
+    ] as [string, string, string?, string?, number?][]) {
       const args = join(root, 'args');
       writeFileSync(args, '');
       const run = spawnSync(shell, ['-c', line], {
         cwd: root,
         encoding: 'utf8',
-        env: { PATH: `${bin}:${process.env.PATH}`, CURL_ARGS: args },
+        env: { PATH: `${bin}:${process.env.PATH}`, CURL_ARGS: args, CURL_PRINTS: curlPrints },
       });
-      expect(run.status).toBe(0);
+      expect(run.status).toBe(exit);
       const sent = readFileSync(args, 'utf8').split('\n');
       expect(sent).toContain(`Authorization: Bearer ${FAKE}`);
       expect(sent).toContain(url);
-      expect(run.stdout + run.stderr).toBe('');
+      expect(run.stdout + run.stderr).toBe(prints);
       expect(line).not.toContain(FAKE);
     }
     expect(existsSync(join(root, 'ran'))).toBe(false);
