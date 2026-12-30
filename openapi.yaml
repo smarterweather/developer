@@ -14895,7 +14895,9 @@ components:
         weather surface for forecaster guidance; map polygons live on
         `GET /v1/guidance/mesoscale` and `GET /v1/guidance/precipitation`
         (bodies omitted there). `guidance.now` is the WFO short-term NOW
-        product, not the radar `nowcast` block. `guidance.hls` is the WFO
+        product, not the radar `nowcast` block; omitted when none is in force
+        (a NOW ends at its expiration time, or 6 hours after `issued_at` when
+        it states none). `guidance.hls` is the WFO
         Hurricane Local Statement for the office covering the point; omitted
         when none is live. `guidance.pmds` is the latest national Prognostic
         Discussion per enabled desk (SPD/EPD/HI/CA/MRD/THR/ENS); omitted when empty.
@@ -14989,7 +14991,8 @@ components:
       description: |
         WFO short-term NOW product (NWS NOW, not radar nowcast): pipeline
         LLM `summary` plus optional raw bulletin `body`. No `key_takeaway`
-        (NOW uses the default enricher prompt).
+        (NOW uses the default enricher prompt). Latest product for the
+        WFO (`office_for_point`); omitted once it is past its expiration time.
       properties:
         summary:
           type: string
