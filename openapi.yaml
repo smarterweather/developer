@@ -11330,7 +11330,8 @@ components:
           description: Estimated population intersecting the alert geometry.
         timezone:
           type: string
-          description: IANA timezone of the affected area (e.g., `America/Chicago`).
+          description: IANA time zone of the alert's area. Over water, the zone NWS writes the alert's times in. Absent when unknown.
+          example: "America/Chicago"
         vtec_id:
           type: string
           description: |
