@@ -1,5 +1,8 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -329,5 +332,60 @@ describe('consume lines', () => {
       expect(line).not.toContain(FAKE);
     }
     expect(existsSync(join(root, 'ran'))).toBe(false);
+  });
+
+  it.each([
+    ['200 with the link', 200, true, 0],
+    ['402 with the link (trial ended)', 402, true, 0],
+    ['429 without it', 429, false, 1],
+  ])('claim_url_again through the real curl: %s', async (_name, status, hasLink, exit) => {
+    const root = mkdtempSync(join(tmpdir(), 'sw-again-'));
+    const envPath = join(root, '.env');
+    writeFileSync(envPath, `SMARTERWEATHER_API_KEY=${FAKE}\n`);
+    // The line as printed, with only its URL pointed at the local server.
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'curl'),
+      `#!/bin/sh
+for a; do
+  shift
+  [ "$a" = https://api.smarterweather.com/v1/catalog ] && a="$LOCAL_URL"
+  set -- "$@" "$a"
+done
+PATH="$REAL_PATH"
+exec curl -q "$@"
+`,
+      { mode: 0o755 },
+    );
+    const link = 'https://smarterweather.com/claim#ticket=sw_claim_abc';
+    let auth: string | undefined;
+    const server = createServer((req, res) => {
+      auth = req.headers.authorization;
+      res.writeHead(status, hasLink ? { 'X-Trial-Claim-Url': link } : {}).end('{}');
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const run = spawn('sh', ['-c', trialClaimUrlAgain(envPath)], {
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          REAL_PATH: process.env.PATH,
+          LOCAL_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+        },
+      });
+      let stdout = '';
+      let stderr = '';
+      run.stdout.on('data', (d) => (stdout += d));
+      run.stderr.on('data', (d) => (stderr += d));
+      const [code] = await once(run, 'close');
+      expect(auth).toBe(`Bearer ${FAKE}`);
+      expect(code).toBe(exit);
+      expect(stdout).toBe(hasLink ? `X-Trial-Claim-Url: ${link}\r\n` : '');
+      if (status === 200) expect(stderr).toBe('');
+      else expect(stderr).toContain(`error: ${status}`);
+      expect(stdout + stderr).not.toContain(FAKE);
+    } finally {
+      server.close();
+    }
   });
 });
