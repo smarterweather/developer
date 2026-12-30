@@ -193,7 +193,7 @@ shape. Always parse defensively.
 | 403 | problem+json: key valid but this endpoint, feature or tier is not enabled for it, including a trial key on a route outside its allowlist (the `type` says which). A 403 with no problem `type`, such as a bare `{"message":"Forbidden"}`, is not from the API itself: it is the edge (a path that is not a public API route, or a legacy route without its key) or the firewall. Check the URL first | No |
 | 404 | `type` `https://smarterweather.com/errors/not-found`: resource, place or API route not found. Any valid key, trial keys included, gets this for an unknown public `/v1/...` path (`/v1/internal/`, `/v1/user/` and `/v1/billing/` are not public API routes) | No |
 | 404 | `type` `https://smarterweather.com/errors/outside-coverage`: the point is outside the 50 US states and DC | No — follow `next_steps.coverage` |
-| 429 | Rate-limited | Yes — after `Retry-After` (see below) |
+| 429 | Rate-limited | Yes — after `Retry-After`, unless `next_steps.recommended` is something other than `wait` (see below) |
 | 503 | A dependency is briefly unreachable, or the API is at capacity (`Retry-After: 1`) | Yes — after `Retry-After` if present, else backoff |
 | other 5xx | Server error | Yes — exponential backoff, max 3 retries |
 
@@ -238,12 +238,14 @@ The retry table at
 authoritative; branch on the problem `type`. In short:
 
 - Do not retry a `4xx` as-is: fix the request or follow `next_steps`.
-  Examples of the exceptions: `429` (wait, below); `409` `conflict`
+  Examples of the exceptions: `429` (below); `409` `conflict`
   (re-read state, retry once if the conflict was stale); `400`
   `trial-challenge-invalid` (fetch a fresh challenge, retry once);
   `402` `payment-required` on the MCP (retry once with a payment for one
   of `accepts`).
-- On `429`, wait the `Retry-After` seconds. Without the header, wait
+- On `429`, follow `next_steps.recommended` when it is present and isn't
+  `wait`: a daily cap or used-up credits won't reset soon. Otherwise, wait
+  the `Retry-After` seconds. Without the header, wait
   `RateLimit-Daily-Reset` when `RateLimit-Daily-Remaining` is `0`,
   otherwise `RateLimit-Reset`.
 - On `503` `trial-mint-unavailable` (the global trial cap), follow

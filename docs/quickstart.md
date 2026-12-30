@@ -362,8 +362,14 @@ the header says; repeated violations raise a support flag.
 
 ```ts
 if (res.status === 429) {
-  const wait = Number(res.headers.get("retry-after") ?? "1") * 1000;
-  await new Promise((r) => setTimeout(r, wait));
+  const problem: any = await res.json().catch(() => null);
+  const next = problem?.next_steps?.recommended;
+  const seconds = Number(res.headers.get("retry-after")) || 1;
+  if ((next && next !== "wait") || seconds > 60) {
+    // Not the per-minute limit: waiting a few seconds won't help.
+    throw new Error(`429: ${next ?? "wait"} (retry after ${seconds} s)`);
+  }
+  await new Promise((r) => setTimeout(r, seconds * 1000));
   // retry once, then surface the error if it still 429s.
 }
 ```

@@ -267,7 +267,7 @@ control flow.
 | `sign-in-required`, `oauth-audience-required` | After signing in as the row says. |
 | `oauth-not-allowed` | No |
 | `trial-challenge-invalid` | Once, with a fresh challenge. |
-| `too-many-requests`, `rate-limit-exceeded`, `trial-mint-rate-limited` | After `Retry-After` (or the `RateLimit-Reset` window). |
+| `too-many-requests`, `rate-limit-exceeded`, `trial-mint-rate-limited` | After `Retry-After` (or the `RateLimit-Reset` window), unless `next_steps.recommended` is something other than `wait`. |
 | `trial-mint-unavailable` | After `Retry-After`. |
 | `payload-too-large`, `flag-disabled`, `query-too-slow`, `too-many-features`, `where-no-frame` | No; `query-too-slow` and `too-many-features` after narrowing the request (a `where` read too), `where-no-frame` with another `at`. |
 | `conflict` | Once, after re-reading state. |
