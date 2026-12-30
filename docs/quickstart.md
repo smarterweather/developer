@@ -41,7 +41,7 @@ the key ([key handling](https://developers.smarterweather.com/agents/#key-handli
 `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms` for a
 trial key with no account and no browser step. It writes `.env` the same
 way.
-A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+A trial key allows 300 requests over 72 hours, 10 a minute (burst 10); `/v1/catalog` requests don't count toward the 300.
 On the Weather MCP, `search_data`, `describe_data`, `get_context` and
 `get_status` use a separate shared limit first. They count toward the 10 a
 minute only when that is used up. `get_context` still counts toward the
@@ -312,7 +312,7 @@ curl -sS -X POST 'https://clerk.smarterweather.com/oauth/device_authorization' \
 If your operator has accepted them, run
 `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`:
 `next_steps.trial.command` with the flag added. If not, stop and say that
-a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 10); `/v1/catalog` requests don't count toward the 300.
 On the Weather MCP, `search_data`, `describe_data`, `get_context` and
 `get_status` use a separate shared limit first. They count toward the 10 a
 minute only when that is used up. `get_context` still counts toward the
