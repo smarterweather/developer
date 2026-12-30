@@ -1231,7 +1231,8 @@ paths:
             Exact NWS event names to keep, comma-separated or repeated
             (at most 20 distinct names).
             A name that isn't on the list, and that no alert has, answers
-            400 with the nearest name.
+            400, with the closest name when it looks like a typo, or the
+            name that replaced it.
           style: form
           explode: true
           schema:
@@ -7624,8 +7625,8 @@ components:
         `!=`, `>`, `>=`, `<`, `<=`, `in` with a comma list); repeatable,
         every expression must pass.
         When a property has a list of known names, a name that isn't on
-        the list and that no feature has is refused, with the nearest one
-        suggested.
+        the list and that no feature has is refused, with the closest name
+        suggested when it looks like a typo.
       style: form
       explode: true
       schema:
