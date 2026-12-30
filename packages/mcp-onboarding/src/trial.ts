@@ -149,11 +149,13 @@ export function trialConsumeMcp(envPath: string): string {
 
 /**
  * Asks the API for the claim link again: prints the status line and the link's header line, never the key.
- * The status says why there is no link: 200 claimed, 401 claim window over, 429 or 503 try again.
+ * The status says why there is no link: 200 claimed, 401 key not recognised (usually the claim window is over),
+ * 429 or 503 try again.
  * Not `curl -f`: before 7.75 it drops the headers of a 402, which carries the link once the trial has ended.
+ * --no-verbose: `verbose` in ~/.curlrc would print the Authorization header, and the key, to stderr.
  */
 export function trialClaimUrlAgain(envPath: string): string {
-  return `${readKey(envPath)}; curl -sS -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -iE '^(http/|x-trial-claim-url:)'`;
+  return `${readKey(envPath)}; curl -sS --no-verbose -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -iE '^(http/|x-trial-claim-url:)'`;
 }
 
 export const TRIAL_CLAIM_NOTE =

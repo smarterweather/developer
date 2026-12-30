@@ -339,10 +339,11 @@ describe('consume lines', () => {
     ['200 with the link', '200 OK', true],
     ['402 with the link (trial ended)', '402 Payment Required', true],
     ['429 without it', '429 Too Many Requests', false],
-  ])('claim_url_again through the real curl: %s', async (_name, status, hasLink) => {
+  ])('claim_url_again through the real curl, with verbose in ~/.curlrc: %s', async (_name, status, hasLink) => {
     const root = mkdtempSync(join(tmpdir(), 'sw-again-'));
     const envPath = join(root, '.env');
     writeFileSync(envPath, `SMARTERWEATHER_API_KEY=${FAKE}\n`);
+    writeFileSync(join(root, '.curlrc'), 'verbose\n'); // prints the Authorization header to stderr
     // The line as printed, with only its URL pointed at the local server.
     const bin = join(root, 'bin');
     mkdirSync(bin);
@@ -355,7 +356,7 @@ for a; do
   set -- "$@" "$a"
 done
 PATH="$REAL_PATH"
-exec curl -q "$@"
+exec curl "$@"
 `,
       { mode: 0o755 },
     );
@@ -369,6 +370,7 @@ exec curl -q "$@"
     try {
       const run = spawn('sh', ['-c', trialClaimUrlAgain(envPath)], {
         env: {
+          HOME: root,
           PATH: `${bin}:${process.env.PATH}`,
           REAL_PATH: process.env.PATH,
           LOCAL_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
@@ -383,6 +385,7 @@ exec curl -q "$@"
       expect(code).toBe(0);
       expect(stdout).toBe(`HTTP/1.1 ${status}\r\n${hasLink ? `X-Trial-Claim-Url: ${link}\r\n` : ''}`);
       expect(stderr).toBe('');
+      expect(stdout + stderr).not.toContain(FAKE);
     } finally {
       server.close();
     }
