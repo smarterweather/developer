@@ -1752,8 +1752,8 @@ paths:
         ### Detailed mode
 
         `detailed=true` adds each cell's impact payload
-        (`properties.impact.affected_cities`,
-        `properties.impact.affected_population`). Detailed responses
+        (`properties.impact.cities`,
+        `properties.impact.total_population`). Detailed responses
         are larger and use a 60s server-side cache; the all-sites
         all-cells path uses a 30s cache.
 
@@ -11337,13 +11337,15 @@ components:
           type: string
           description: |
             Upstream NWS VTEC identifier (when present). Useful for
-            joining against external VTEC datasets; `null` for alerts
+            joining against external VTEC datasets; left out for alerts
             without a VTEC code.
         event_ending_time:
           type: string
           description: |
-            Optional ending-time hint. Currently always omitted; clients
-            should fall back to `expires`. Reserved for forward-compat.
+            Reserved; not sent today. While `status` is `active`,
+            `active_until` is when the alert stops being active; `null`
+            means until further notice. `expires` is when this message
+            expires, which can be days earlier.
         pois:
           type: object
           description: |
