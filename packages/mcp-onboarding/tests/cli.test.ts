@@ -121,7 +121,7 @@ const nextStepElsewhere = (envPath: string) =>
 const readKey = (envPath: string) =>
   String.raw`KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\(sw_.*\)$/\1/p' '${envPath}')"; `;
 const claimUrlAgain = (envPath: string) =>
-  `${readKey(envPath)}curl -sSf -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -i '^x-trial-claim-url:'`;
+  `${readKey(envPath)}curl -sS -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -iE '^(http/|x-trial-claim-url:)'`;
 const consume = (envPath: string) =>
   `${readKey(envPath)}curl -sS -H "Authorization: Bearer $KEY" 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.`;
 const consumeMcp = (envPath: string) =>

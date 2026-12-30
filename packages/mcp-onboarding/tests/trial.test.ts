@@ -308,15 +308,16 @@ describe('consume lines', () => {
     writeFileSync(join(bin, 'curl'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$CURL_ARGS"\nprintf %s "$CURL_PRINTS"\n', { mode: 0o755 });
 
     const claim = 'x-trial-claim-url: https://smarterweather.com/claim#ticket=sw_claim_abc\r\n';
-    const headers = (extra: string) => `HTTP/2 200 \r\ncontent-type: application/json\r\n${extra}x-request-id: 1\r\n\r\n`;
+    const ok = 'HTTP/2 200 \r\n';
+    const headers = (extra: string) => `${ok}content-type: application/json\r\n${extra}x-request-id: 1\r\n\r\n`;
     const again = trialClaimUrlAgain(envPath);
     const catalog = 'https://api.smarterweather.com/v1/catalog';
-    for (const [line, url, curlPrints = '', prints = '', exit = 0] of [
+    for (const [line, url, curlPrints = '', prints = ''] of [
       [trialConsume(envPath).split('. Do not cat')[0], 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'],
       [trialConsumeMcp(envPath), 'https://mcp.smarterweather.com/'],
-      [again, catalog, headers(claim), claim],
-      [again, catalog, headers(''), '', 1],
-    ] as [string, string, string?, string?, number?][]) {
+      [again, catalog, headers(claim), ok + claim],
+      [again, catalog, headers(''), ok],
+    ] as [string, string, string?, string?][]) {
       const args = join(root, 'args');
       writeFileSync(args, '');
       const run = spawnSync(shell, ['-c', line], {
@@ -324,7 +325,7 @@ describe('consume lines', () => {
         encoding: 'utf8',
         env: { PATH: `${bin}:${process.env.PATH}`, CURL_ARGS: args, CURL_PRINTS: curlPrints },
       });
-      expect(run.status).toBe(exit);
+      expect(run.status).toBe(0);
       const sent = readFileSync(args, 'utf8').split('\n');
       expect(sent).toContain(`Authorization: Bearer ${FAKE}`);
       expect(sent).toContain(url);
@@ -335,10 +336,10 @@ describe('consume lines', () => {
   });
 
   it.each([
-    ['200 with the link', 200, true, 0],
-    ['402 with the link (trial ended)', 402, true, 0],
-    ['429 without it', 429, false, 1],
-  ])('claim_url_again through the real curl: %s', async (_name, status, hasLink, exit) => {
+    ['200 with the link', '200 OK', true],
+    ['402 with the link (trial ended)', '402 Payment Required', true],
+    ['429 without it', '429 Too Many Requests', false],
+  ])('claim_url_again through the real curl: %s', async (_name, status, hasLink) => {
     const root = mkdtempSync(join(tmpdir(), 'sw-again-'));
     const envPath = join(root, '.env');
     writeFileSync(envPath, `SMARTERWEATHER_API_KEY=${FAKE}\n`);
@@ -362,7 +363,7 @@ exec curl -q "$@"
     let auth: string | undefined;
     const server = createServer((req, res) => {
       auth = req.headers.authorization;
-      res.writeHead(status, hasLink ? { 'X-Trial-Claim-Url': link } : {}).end('{}');
+      res.writeHead(parseInt(status), hasLink ? { 'X-Trial-Claim-Url': link } : {}).end('{}');
     }).listen(0, '127.0.0.1');
     await once(server, 'listening');
     try {
@@ -379,11 +380,9 @@ exec curl -q "$@"
       run.stderr.on('data', (d) => (stderr += d));
       const [code] = await once(run, 'close');
       expect(auth).toBe(`Bearer ${FAKE}`);
-      expect(code).toBe(exit);
-      expect(stdout).toBe(hasLink ? `X-Trial-Claim-Url: ${link}\r\n` : '');
-      if (status === 200) expect(stderr).toBe('');
-      else expect(stderr).toContain(`error: ${status}`);
-      expect(stdout + stderr).not.toContain(FAKE);
+      expect(code).toBe(0);
+      expect(stdout).toBe(`HTTP/1.1 ${status}\r\n${hasLink ? `X-Trial-Claim-Url: ${link}\r\n` : ''}`);
+      expect(stderr).toBe('');
     } finally {
       server.close();
     }
