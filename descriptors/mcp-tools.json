@@ -84,7 +84,20 @@
       },
       "_meta": {
         "openai/toolInvocation/invoking": "Checking what's available…",
-        "openai/toolInvocation/invoked": "Got the details"
+        "openai/toolInvocation/invoked": "Got the details",
+        "securitySchemes": [
+          {
+            "type": "noauth"
+          },
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ]
       }
     },
     {
@@ -333,7 +346,20 @@
         ],
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Finding the location…",
-        "openai/toolInvocation/invoked": "Found the location"
+        "openai/toolInvocation/invoked": "Found the location",
+        "securitySchemes": [
+          {
+            "type": "noauth"
+          },
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ]
       }
     },
     {
@@ -2749,6 +2775,19 @@
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Checking the weather…",
         "openai/toolInvocation/invoked": "Got the weather",
+        "securitySchemes": [
+          {
+            "type": "noauth"
+          },
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
         "smarterweather.dev/apps_only_inputs": [
           "card"
         ]
@@ -2882,7 +2921,20 @@
       },
       "_meta": {
         "openai/toolInvocation/invoking": "Checking for the latest updates…",
-        "openai/toolInvocation/invoked": "Checked for updates"
+        "openai/toolInvocation/invoked": "Checked for updates",
+        "securitySchemes": [
+          {
+            "type": "noauth"
+          },
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ]
       }
     },
     {
@@ -3625,6 +3677,16 @@
         "openai/toolInvocation/invoking": "Visualizing the weather…",
         "openai/toolInvocation/invoked": "Ready to view",
         "smarterweather.dev/strict": false,
+        "securitySchemes": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ],
         "smarterweather.dev/apps_only_inputs": [
           "card",
           "scene",
@@ -4044,7 +4106,20 @@
           }
         ],
         "openai/toolInvocation/invoking": "Looking that up…",
-        "openai/toolInvocation/invoked": "Found it"
+        "openai/toolInvocation/invoked": "Found it",
+        "securitySchemes": [
+          {
+            "type": "noauth"
+          },
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        ]
       }
     }
   ]
