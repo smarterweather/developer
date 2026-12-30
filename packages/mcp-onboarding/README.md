@@ -13,7 +13,7 @@ npx -y @smarterweather/mcp-onboarding@latest login   # human present (device gra
 npx -y @smarterweather/mcp-onboarding@latest trial   # no account (trial mint)
 ```
 
-No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a trial key with no sign-up and no browser step. The key is issued under the Developer Terms (<https://developers.smarterweather.com/legal/terms/>). An agent shows that link to the person it works for and, after they say yes, runs the command with `--accept-terms`. Without the flag the command stops and prints these steps.
+No account: `npx -y @smarterweather/mcp-onboarding@latest trial` creates a trial key with no sign-up and no browser step. The key is issued under the Developer Terms (<https://developers.smarterweather.com/legal/terms/>). An agent shows that link to the person it works for and, after they say yes, runs the command with `--accept-terms`. Without the flag the command stops and prints these steps. If the claim link is lost, the `claim_url_again` line of the output is a command that prints it again, until the key is claimed or the claim window ends.
 
 Both write `.env` and print only a key prefix. `login` blocks until the human approves — run it in the background or with a long shell timeout and relay the printed URL. Pass `--json` for a single whitelisted object.
 

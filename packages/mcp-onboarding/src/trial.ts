@@ -31,6 +31,7 @@ export type StartTrialOk = {
   claim_ticket?: string;
   claim_url?: string;
   claim_note?: string;
+  claim_url_again?: string;
   claim_expires_at?: string;
   expires_at?: string;
   limits?: unknown;
@@ -146,8 +147,19 @@ export function trialConsumeMcp(envPath: string): string {
   return `${readKey(envPath)}; curl -sS https://mcp.smarterweather.com/ -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_data","arguments":{"select":["forecast"],"location":"41.66,-91.53"}}}'`;
 }
 
+/**
+ * Asks the API for the claim link again: prints the status line and the link's header line, never the key.
+ * The status says why there is no link: 200 claimed, 401 key not recognised (usually the claim window is over),
+ * 429 or 503 try again.
+ * Not `curl -f`: before 7.75 it drops the headers of a 402, which carries the link once the trial has ended.
+ * --no-verbose: `verbose` in ~/.curlrc would print the Authorization header, and the key, to stderr.
+ */
+export function trialClaimUrlAgain(envPath: string): string {
+  return `${readKey(envPath)}; curl -sS --no-verbose -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -iE '^(http/|x-trial-claim-url:)'`;
+}
+
 export const TRIAL_CLAIM_NOTE =
-  'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
+  "Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it. To see the link again, run the claim_url_again command. It prints the link and never the key, and costs none of the trial's requests. It works until the key is claimed, or until claim_expires_at.";
 
 /** What an agent does next. Always the last line or key of a new trial key's output. */
 export function trialNextStep(envPath: string, inProjectEnv: boolean): string {
@@ -243,6 +255,7 @@ async function mintTrial(deps: StartTrialDeps, envPath: string): Promise<StartTr
     if (typeof minted.claim_url === 'string' && minted.claim_url.includes('#ticket=')) {
       result.claim_url = minted.claim_url;
       result.claim_note = TRIAL_CLAIM_NOTE;
+      result.claim_url_again = trialClaimUrlAgain(written.env_path);
     }
     if (typeof minted.claim_expires_at === 'string') result.claim_expires_at = minted.claim_expires_at;
     if (typeof minted.expires_at === 'string') result.expires_at = minted.expires_at;

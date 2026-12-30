@@ -216,6 +216,7 @@ export async function runTrialCli(
   };
   if (result.claim_url) payload.claim_url = result.claim_url;
   if (result.claim_note) payload.claim_note = result.claim_note;
+  if (result.claim_url_again) payload.claim_url_again = result.claim_url_again;
   if (result.expires_at) payload.expires_at = result.expires_at;
   if (result.claim_expires_at) payload.claim_expires_at = result.claim_expires_at;
   if (result.warning) payload.warning = result.warning;
@@ -229,6 +230,7 @@ export async function runTrialCli(
     out(deps, `terms_accepted ${result.terms_url}`);
     if (result.claim_url) out(deps, `claim_url ${result.claim_url}`);
     if (result.claim_note) out(deps, `claim_note ${result.claim_note}`);
+    if (result.claim_url_again) out(deps, `claim_url_again ${result.claim_url_again}`);
     if (result.expires_at) out(deps, `expires_at ${result.expires_at}`);
     if (result.claim_expires_at) out(deps, `claim_expires_at ${result.claim_expires_at}`);
     out(deps, `consume ${result.consume}`);

@@ -113,13 +113,15 @@ After they say yes, run: ${ACCEPT}
 If you are that person and you accept, run the same command.
 If nobody can answer, stop here and say that a person needs to accept the terms.`;
 const CLAIM_NOTE =
-  'Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it.';
+  "Whoever opens this link while signed in gets this key in their account. Give it only to the person who should own the key. Do not post or commit it. To see the link again, run the claim_url_again command. It prints the link and never the key, and costs none of the trial's requests. It works until the key is claimed, or until claim_expires_at.";
 const NEXT_STEP =
   "If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from this project's .env, that you don't need to open the file, and that their client may need a restart. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/";
 const nextStepElsewhere = (envPath: string) =>
   `If a person is present, offer to add the Weather MCP to their client for this project, even if you did not make a request with the key. Tell them first that the setup reads the key from ${envPath}, that you don't need to open the file, and that their client may need a restart. In the config from the setup page, set SMARTERWEATHER_ENV_FILE to that path, in place of any envFile. This key works on every Weather MCP tool. Setup: https://developers.smarterweather.com/mcp-server/setup/`;
 const readKey = (envPath: string) =>
   String.raw`KEY="$(sed -n 's/^SMARTERWEATHER_API_KEY=\(sw_.*\)$/\1/p' '${envPath}')"; `;
+const claimUrlAgain = (envPath: string) =>
+  `${readKey(envPath)}curl -sS --no-verbose -D - -o /dev/null -H "Authorization: Bearer $KEY" https://api.smarterweather.com/v1/catalog | grep -iE '^(http/|x-trial-claim-url:)'`;
 const consume = (envPath: string) =>
   `${readKey(envPath)}curl -sS -H "Authorization: Bearer $KEY" 'https://api.smarterweather.com/v1/weather?lat=41.66&lon=-91.53'. Do not cat .env. If a Weather MCP bridge is already running, restart it so it reads the new key. Nothing else needs a restart.`;
 const consumeMcp = (envPath: string) =>
@@ -205,6 +207,7 @@ describe('runTrialCli', () => {
       `terms_accepted ${TERMS}`,
       'claim_url https://smarterweather.com/claim#ticket=sw_claim_abc',
       `claim_note ${CLAIM_NOTE}`,
+      `claim_url_again ${claimUrlAgain(envPath)}`,
       'expires_at 2099-01-01T00:00:00Z',
       'claim_expires_at 2099-01-08T00:00:00Z',
       `consume ${consume(envPath)}`,
@@ -217,7 +220,7 @@ describe('runTrialCli', () => {
     expect(readFileSync(envPath, 'utf8')).toContain(FAKE);
   });
 
-  it('--json --accept-terms: gains terms_url, claim_note and consume_mcp, never the key', async () => {
+  it('--json --accept-terms: gains terms_url, the claim fields and consume_mcp, never the key', async () => {
     const { run, deps } = trialRun(mintOk);
     expect(await runTrialCli(deps, { json: true, acceptTerms: true })).toBe(0);
     expect(run.stdout).toHaveLength(1);
@@ -228,14 +231,50 @@ describe('runTrialCli', () => {
       terms_url: TERMS,
       claim_url: 'https://smarterweather.com/claim#ticket=sw_claim_abc',
       claim_note: CLAIM_NOTE,
+      claim_url_again: claimUrlAgain(join(run.dir, '.env')),
       expires_at: '2099-01-01T00:00:00Z',
       claim_expires_at: '2099-01-08T00:00:00Z',
       consume: consume(join(run.dir, '.env')),
       consume_mcp: consumeMcp(join(run.dir, '.env')),
       next_step: NEXT_STEP,
     });
-    expect(Object.keys(JSON.parse(run.stdout[0])).at(-1)).toBe('next_step');
+    const keys = Object.keys(JSON.parse(run.stdout[0]));
+    expect(keys[keys.indexOf('claim_note') + 1]).toBe('claim_url_again');
+    expect(keys.at(-1)).toBe('next_step');
     expect(KEY_LEAK_RE.test(run.stdout[0])).toBe(false);
+  });
+
+  it.each([
+    ['plain output', false],
+    ['--json', true],
+  ])('%s without a claim link: no claim_note and no claim_url_again', async (_name, json) => {
+    const { run, deps } = trialRun(async (input, init) =>
+      String(input).endsWith('/challenge') ? mintOk(input, init) : jsonResponse(200, { api_key: FAKE }),
+    );
+    expect(await runTrialCli(deps, { json, acceptTerms: true })).toBe(0);
+    const names = json
+      ? Object.keys(JSON.parse(run.stdout[0]))
+      : run.stdout.map((line) => line.split(' ')[0]);
+    expect(names).toContain('consume');
+    expect(names.filter((name) => name.startsWith('claim_'))).toEqual([]);
+  });
+
+  it('an agent that masks secrets hides the claim link, not how to see it again', async () => {
+    const ticket = `sw_claim_${'ab'.repeat(20)}`;
+    const { run, deps } = trialRun(async (input, init) =>
+      String(input).endsWith('/challenge')
+        ? mintOk(input, init)
+        : jsonResponse(200, { api_key: FAKE, claim_url: `https://smarterweather.com/claim#ticket=${ticket}` }),
+    );
+    expect(await runTrialCli(deps, { acceptTerms: true })).toBe(0);
+    const masked = run.stdout.map((line) =>
+      line.replace(/(sw_[a-z]+_[A-Za-z0-9]{4})[A-Za-z0-9_-]{12,}/g, '$1…'),
+    );
+    expect(masked.filter((line, i) => line !== run.stdout[i])).toEqual([
+      'claim_url https://smarterweather.com/claim#ticket=sw_claim_abab…',
+    ]);
+    expect(masked).toContain(`claim_note ${CLAIM_NOTE}`);
+    expect(masked).toContain(`claim_url_again ${claimUrlAgain(join(run.dir, '.env'))}`);
   });
 
   it.each([
