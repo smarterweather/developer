@@ -2723,25 +2723,20 @@
               "geometry": {
                 "coordinates": [
                   [
-                    -111.04,
-                    45.68
+                    -87.88,
+                    43.03
                   ],
                   [
-                    -110.8,
-                    45.66
-                  ],
-                  [
-                    -110.56,
-                    45.66
+                    -86.345,
+                    43.227
                   ]
                 ],
                 "type": "LineString"
               },
-              "speed": 55
+              "speed": 20
             },
             "select": [
-              "snowfall",
-              "temperature_2m",
+              "wind_gusts_10m",
               "visibility"
             ],
             "units": "imperial"
