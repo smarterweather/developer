@@ -6768,7 +6768,9 @@ paths:
         ### Caching
 
         Successful responses are cacheable for 5 minutes. SPC reissues
-        the day 1 outlook a handful of times a day. Climate outlook
+        the day 1 outlook a handful of times a day. A `severe`, `fire` or
+        `rain` response whose `narrative` could not be read carries
+        `Cache-Control: no-store` instead. Climate outlook
         responses are cacheable for 5 minutes as well, although CPC
         issues them at most daily.
 
@@ -14805,7 +14807,12 @@ components:
         latest_valid:
           type: [string, "null"]
           format: date-time
-          description: Latest valid time represented in the source.
+          description: |
+            Latest valid time represented in the source. When a weather
+            request includes `current` but not `hourly`, `daily` or
+            `uncertainty`, a forecast source is read only for the hours
+            around now, so this is the last hour read, not the end of the
+            forecast.
         age_seconds:
           type: integer
           minimum: 0
