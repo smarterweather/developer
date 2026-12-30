@@ -11085,7 +11085,9 @@ components:
           type: string
           description: |
             Unique alert identifier (the NWS message id). Pass it to
-            `GET /v1/alerts/{id}` for the full alert.
+            `GET /v1/alerts/{id}` for the full alert. This id also works as
+            `area.feature_id` with `nws_alerts`, until the alert's next
+            update.
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         event:
           type: string
