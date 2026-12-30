@@ -10196,7 +10196,8 @@ components:
         without conditions clears a wet forecast pair to the hour's sky),
         and `icon` that the current observation resolved; `severe` is set
         when either the forecast or the observation is severe. A field it
-        did not resolve keeps the forecast's value. The hour's
+        did not resolve keeps the forecast's value, except `aqi`, which is
+        null: no forecast source has an hourly AQI. The hour's
         `precip_amount` and `snow_amount` stay the forecast's, and its
         `precip_probability` too, except that `include=nowcast` reconciles
         it with the radar nowcast as on later hours (see
@@ -10209,7 +10210,7 @@ components:
           description: >-
             Start of the hour the row covers (ISO 8601, UTC). Instantaneous
             fields (temperature, wind, humidity, dew point, cloud cover,
-            pressure, visibility, UV, CAPE, AQI) are valid at `time`; the
+            pressure, visibility, UV, CAPE) are valid at `time`; the
             precipitation fields cover the hour starting at `time`.
         temperature:
           type: [number, "null"]
@@ -10306,6 +10307,11 @@ components:
           format: double
         aqi:
           type: [number, "null"]
+          description: >-
+            Only the Now hour carries it, from `current.aqi` with
+            `include=current`; later hours are null. The daily AQI forecast,
+            where one is issued, is the response's `aqi.forecast` with
+            `include=aqi`.
         precip_type:
           type: string
           enum: [none, rain, snow, mix, sleet, freezing_rain, hail, unknown]
