@@ -5247,7 +5247,11 @@ paths:
           `any`) and `windows[max_windows]` (OpenAPI `deepObject`): spans of
           at least `min_hours` hours (a frame lasts until the next one) of
           contiguous samples that pass every `where`
-          expression (every sample with none) and the light filter, read
+          expression (every sample with none) and the light filter. A
+          frame's time is tested on the values that cover it: an amount
+          or a chance for the hours ending at its valid time counts for
+          those hours, so rain stamped 17Z in hourly data ends a dry
+          window at 16Z. The light filter is read
           from the domain's sunrise and sunset product of record.
           `windows[activity]` (at most 200 characters) says what the
           windows are for (`mow the lawn`): where the server rates windows
@@ -16225,7 +16229,9 @@ components:
           description: |
             With `windows`, the span the search examined: the valid time of
             the first frame read and the exclusive end of the last (its
-            valid time plus the step before it). Hours outside it were not
+            valid time plus the step before it). A search on an amount or
+            a chance leaves out a last frame no later value is held for.
+            Hours outside it were not
             examined, so they are neither inside nor outside a window. The
             element carries windows, not frames, so this is where its time
             coverage is stated.
