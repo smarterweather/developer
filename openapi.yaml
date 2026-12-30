@@ -67,6 +67,14 @@ info:
     the rate limit returns `429 Too Many Requests` with a `Retry-After`
     header. See individual operation responses for header definitions.
 
+    Limits are ceilings, not reserved capacity. In a spike the API may
+    answer `503` with `Retry-After`. A `503` carries no weather and is not
+    billed, but it can count toward your per-minute limit. Retry no sooner
+    than `Retry-After`, with backoff and a cap on attempts. A `200` with
+    `X-SW-Stale: 1` is a complete answer up to 90 seconds old. A `503`
+    refuses the whole batch, never some of its locations. In a `200`, a
+    location can still carry its own `error`.
+
     ## Query parameters
 
     Unknown query parameters are ignored. How a known parameter treats a
@@ -700,9 +708,10 @@ paths:
         corresponding `results[i]` carries `error` (a structured
         `WeatherBatchError`) instead of `weather`. Callers can detect a
         partial result by scanning for non-null `error` fields on
-        `results[]`. Section-level partial failures inside a successfully
-        resolved location surface as `weather.meta.warnings[]`, exactly
-        as for `GET /v1/weather`.
+        `results[]`. When the weather source fails for every location, the
+        request answers `503` with `Retry-After`. Section-level partial
+        failures inside a successfully resolved location surface as
+        `weather.meta.warnings[]`, exactly as for `GET /v1/weather`.
 
         ### Cost
 
@@ -934,7 +943,7 @@ paths:
         ones. Alerts are not hazard codes: they never add to `segments` or
         `hazard_minutes`. Both alert minute counts are rounded up, so a
         brief pass through a warning still counts. If the alerts cannot be
-        loaded, the request fails (`502`, or `504` on a timeout) rather
+        loaded, the request fails (`503`, or `504` on a timeout) rather
         than answering without them.
 
         ### Outlooks
@@ -973,7 +982,7 @@ paths:
 
         Outlooks are day-scale area risk, not conditions at the ETA: they
         never change `best`, `hazard_minutes` or `segments`. If the
-        outlooks cannot be loaded, the request fails (`502`, or `504` on a
+        outlooks cannot be loaded, the request fails (`503`, or `504` on a
         timeout) rather than answering without them. A route that crosses
         more than 500 areas of one outlook product, or whose outlook reads
         run over their time budget, answers `422` (send a shorter route);
@@ -2473,9 +2482,10 @@ paths:
           `run_incomplete` (the run, named or the newest holding `at`,
           stored only part of its column at `at`), `no_data` (the grid
           cell holds no value).
-        - `503` with `Retry-After`: the sounding service is busy, or
+        - `503` with `Retry-After`: the sounding service is busy or down, or
           location lookup is unavailable. Retry after the header.
-        - `502` and `504`: the upstream read failed or timed out.
+        - `504`: the upstream read timed out. `502`: its answer was not
+          usable.
       tags: [Products]
       security:
         - bearerAuth: []
