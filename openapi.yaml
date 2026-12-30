@@ -1230,6 +1230,8 @@ paths:
           description: |
             Exact NWS event names to keep, comma-separated or repeated
             (at most 20 distinct names).
+            A name that isn't on the list, and that no alert has, answers
+            400 with the nearest name.
           style: form
           explode: true
           schema:
@@ -7621,6 +7623,9 @@ components:
         product (`properties_schema`), op one of its `filter_ops` (`==`,
         `!=`, `>`, `>=`, `<`, `<=`, `in` with a comma list); repeatable,
         every expression must pass.
+        When a property has a list of known names, a name that isn't on
+        the list and that no feature has is refused, with the nearest one
+        suggested.
       style: form
       explode: true
       schema:
