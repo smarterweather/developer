@@ -5432,8 +5432,9 @@ paths:
         `imperial` convert to the catalog `display_units`, labelled `C`,
         `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
         `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s), or the
-        upper-air chart units `dam` (geopotential height), `kt` (wind) and
-        `1e-5/s` (vorticity), one unit in both systems; a unit with no
+        upper-air chart units `dam` (geopotential height), `kt` (wind),
+        `1e-5/s` (vorticity) and `µb/s` (vertical velocity, negative
+        rising), one unit in both systems; a unit with no
         display unit keeps its catalog spelling. The chosen system
         is echoed at the top level and each element's `units` names every
         variable's unit; a percentage is always labelled `percent`. Values
@@ -7229,7 +7230,7 @@ components:
         more; `metric` and `imperial` convert to each variable's catalog
         display unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
         `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
-        in both systems `dam`, `kt`, `1e-5/s`). A threshold in `where` or
+        in both systems `dam`, `kt`, `1e-5/s`, `µb/s`). A threshold in `where` or
         `stats` is read in the same units: each variable's `display_units`
         for `metric` and `imperial`, its `units` for `si` (a temperature's
         after `per_cell:sum:` as a difference, `delta_C` or `delta_F`); the
