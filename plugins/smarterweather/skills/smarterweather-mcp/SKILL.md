@@ -33,7 +33,7 @@ lat,lon.
 
 | Server | Endpoint | Auth | Purpose |
 | --- | --- | --- | --- |
-| Weather MCP | `https://mcp.smarterweather.com` | API key Bearer or keyless x402 | Hosted weather tools, the same on every connection: `search_data` takes a question in plain words and returns the `get_data` call that answers it (forecasts, alerts, observations, probabilities, outlooks, raw dataset values); `get_context` resolves a place and its local date; `describe_data` details a dataset; `render` draws radar, satellite and sounding images; `get_status` reports data freshness. |
+| Weather MCP | `https://mcp.smarterweather.com` | API key Bearer, or keyless x402 at `https://mcp.smarterweather.com/?payment=x402` | Hosted weather tools, the same on every connection: `search_data` takes a question in plain words and returns the `get_data` call that answers it (forecasts, alerts, observations, probabilities, outlooks, raw dataset values); `get_context` resolves a place and its local date; `describe_data` details a dataset; `render` draws radar, satellite and sounding images; `get_status` reports data freshness. |
 | Onboarding MCP | `https://mcp.developers.smarterweather.com` | Anonymous for discovery; OAuth for account tools | One-time onboarding: `get_plans`, `get_documentation`, `sign_up`, then `create_api_key`, `configure_mcp`, usage + billing |
 
 Tool descriptors for the weather MCP:
@@ -147,8 +147,8 @@ goes under `servers` and the `promptString` in a top-level `inputs`
 array. Either way the key is never pasted into the file. Apps launched from the Dock or Start
 menu don't see shell exports, so the stdio bridge stays the default for
 desktop hosts. An unset variable sends an empty `Bearer` header, which
-counts as no key: free tools answer, and `get_data` returns a price
-instead of data.
+counts as no key: free tools answer, and `get_data` returns an error
+that says the header is empty.
 
 <https://developers.smarterweather.com/mcp-server/setup/> has one-click
 Add to Cursor and Add to VS Code buttons.
@@ -199,10 +199,11 @@ curl -sS https://mcp.smarterweather.com \
 
 ## Keyless access — x402 agentic payments
 
-Agents with wallets can call the weather MCP without an account or API
-key by paying per call in USDC on Base. The server responds to unpaid
-tool calls with an in-band HTTP 402-style payment requirement; settle it
-via an x402-capable client and retry. Discovery tools stay free. See
+Connect to `https://mcp.smarterweather.com/?payment=x402`. The server
+then responds to unpaid tool calls with an in-band HTTP 402-style payment
+requirement; settle it via an x402-capable client and retry. Agents with
+wallets can call the weather MCP without an account or API key by paying
+per call in USDC on Base. Discovery tools stay free. See
 <https://developers.smarterweather.com/agents/> for the current price
 list and supported networks.
 

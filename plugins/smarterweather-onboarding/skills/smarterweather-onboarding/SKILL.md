@@ -77,8 +77,9 @@ If you cannot run the CLI:
    `login` when a human can approve a device code.
 5. Call `configure_mcp`. Cursor gets `envFile: ${workspaceFolder}/.env`;
    Claude Desktop gets `SMARTERWEATHER_ENV_FILE` pointing at the project
-   `.env` (a path, never the key). Never paste `sw_live_` / `sw_test_`
-   into committed JSON.
+   `.env` (a path, never the key). VS Code uses the same `envFile`;
+   Claude Code reads the `.env` in the project root. Never paste
+   `sw_live_` / `sw_test_` into committed JSON.
 6. Install the weather plugin or `@smarterweather/mcp-weather`, then
    remove this onboarding server.
 

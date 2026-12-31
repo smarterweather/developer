@@ -41,11 +41,12 @@ the key ([key handling](https://developers.smarterweather.com/agents/#key-handli
 `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms` for a
 trial key with no account and no browser step. It writes `.env` the same
 way.
-A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+A trial key allows 300 requests over 72 hours, 10 a minute (burst 10); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, only successful `get_data` and `render` calls count
+toward the 300.
 On the Weather MCP, `search_data`, `describe_data`, `get_context` and
 `get_status` use a separate shared limit first. They count toward the 10 a
-minute only when that is used up. `get_context` still counts toward the
-300.
+minute only when that is used up.
 
 Keep the key only in `.env`, read it from the environment in code, and
 never echo it into chat, logs, or a commit. Use `sw_test_*` keys in CI.
@@ -312,11 +313,13 @@ curl -sS -X POST 'https://clerk.smarterweather.com/oauth/device_authorization' \
 If your operator has accepted them, run
 `npx -y @smarterweather/mcp-onboarding@latest trial --accept-terms`:
 `next_steps.trial.command` with the flag added. If not, stop and say that
-a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 5); `/v1/catalog` requests don't count toward the 300.
+a person needs to accept the terms. A trial key allows 300 requests over 72 hours, 10 a minute (burst 10); `/v1/catalog` requests don't count toward the 300.
+On the Weather MCP, only successful `get_data` and `render` calls count
+toward the 300.
 On the Weather MCP, `search_data`, `describe_data`, `get_context` and
 `get_status` use a separate shared limit first. They count toward the 10 a
-minute only when that is used up. `get_context` still counts toward the
-300. A person can claim the key later from the printed claim link.
+minute only when that is used up. A person can claim the key later from
+the printed claim link.
 Without Node.js, follow the `trial` link's
 `description` above: solve the challenge, POST to `mint_endpoint`, and
 write only the `api_key` field to `.env`.
@@ -353,15 +356,23 @@ A request with a valid key gets these headers (the `RateLimit-Daily-*` ones only
 <!-- /generated -->
 
 When you exceed the limit the API returns **HTTP 429** with a
-`Retry-After` header (seconds) and a `next_steps` block whose
-`recommended` link (`upgrade`) is how to raise the limit. Back off for
-that many seconds before you retry. Don't retry sooner than the header
-says; repeated violations raise a support flag.
+`Retry-After` header (seconds) and a `next_steps` block. Its
+`recommended` link says what to do: `wait` at the per-minute limit,
+`upgrade` at the daily cap or the Free plan's monthly credits, or
+`get_key` once a paid plan's test keys have used their monthly credits.
+Back off for that many seconds before you retry. Don't retry sooner than
+the header says; repeated violations raise a support flag.
 
 ```ts
 if (res.status === 429) {
-  const wait = Number(res.headers.get("retry-after") ?? "1") * 1000;
-  await new Promise((r) => setTimeout(r, wait));
+  const problem: any = await res.json().catch(() => null);
+  const next = problem?.next_steps?.recommended;
+  const seconds = Number(res.headers.get("retry-after")) || 1;
+  if ((next && next !== "wait") || seconds > 60) {
+    // Not the per-minute limit: waiting a few seconds won't help.
+    throw new Error(`429: ${next ?? "wait"} (retry after ${seconds} s)`);
+  }
+  await new Promise((r) => setTimeout(r, seconds * 1000));
   // retry once, then surface the error if it still 429s.
 }
 ```

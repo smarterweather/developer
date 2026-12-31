@@ -67,6 +67,14 @@ info:
     the rate limit returns `429 Too Many Requests` with a `Retry-After`
     header. See individual operation responses for header definitions.
 
+    Limits are ceilings, not reserved capacity. In a spike the API may
+    answer `503` with `Retry-After`. A `503` carries no weather and is not
+    billed, but it can count toward your per-minute limit. Retry no sooner
+    than `Retry-After`, with backoff and a cap on attempts. A `200` with
+    `X-SW-Stale: 1` is a complete answer up to 90 seconds old. A `503`
+    refuses the whole batch, never some of its locations. In a `200`, a
+    location can still carry its own `error`.
+
     ## Query parameters
 
     Unknown query parameters are ignored. How a known parameter treats a
@@ -700,9 +708,10 @@ paths:
         corresponding `results[i]` carries `error` (a structured
         `WeatherBatchError`) instead of `weather`. Callers can detect a
         partial result by scanning for non-null `error` fields on
-        `results[]`. Section-level partial failures inside a successfully
-        resolved location surface as `weather.meta.warnings[]`, exactly
-        as for `GET /v1/weather`.
+        `results[]`. When the weather source fails for every location, the
+        request answers `503` with `Retry-After`. Section-level partial
+        failures inside a successfully resolved location surface as
+        `weather.meta.warnings[]`, exactly as for `GET /v1/weather`.
 
         ### Cost
 
@@ -934,7 +943,7 @@ paths:
         ones. Alerts are not hazard codes: they never add to `segments` or
         `hazard_minutes`. Both alert minute counts are rounded up, so a
         brief pass through a warning still counts. If the alerts cannot be
-        loaded, the request fails (`502`, or `504` on a timeout) rather
+        loaded, the request fails (`503`, or `504` on a timeout) rather
         than answering without them.
 
         ### Outlooks
@@ -973,7 +982,7 @@ paths:
 
         Outlooks are day-scale area risk, not conditions at the ETA: they
         never change `best`, `hazard_minutes` or `segments`. If the
-        outlooks cannot be loaded, the request fails (`502`, or `504` on a
+        outlooks cannot be loaded, the request fails (`503`, or `504` on a
         timeout) rather than answering without them. A route that crosses
         more than 500 areas of one outlook product, or whose outlook reads
         run over their time budget, answers `422` (send a shorter route);
@@ -1221,6 +1230,9 @@ paths:
           description: |
             Exact NWS event names to keep, comma-separated or repeated
             (at most 20 distinct names).
+            A name that isn't on the list, and that no alert has, answers
+            400, with the closest name when it looks like a typo, or the
+            name that replaced it.
           style: form
           explode: true
           schema:
@@ -1303,6 +1315,13 @@ paths:
         `group_id` (the alert's canonical id, stable across its
         updates) or a `message_id` (one NWS message in that alert);
         callers do not need to disambiguate.
+
+        NWS can move an alert's areas to another alert of the same
+        event. The first alert's ids then return the alert that took
+        over, with its own ids, status, text and area.
+        The old ids stop working (404) a day or more after the first
+        alert's own end, even while the alert that took over is in
+        effect: keep the `group_id` the answer gives.
 
         ### Caching
 
@@ -1733,8 +1752,8 @@ paths:
         ### Detailed mode
 
         `detailed=true` adds each cell's impact payload
-        (`properties.impact.affected_cities`,
-        `properties.impact.affected_population`). Detailed responses
+        (`properties.impact.cities`,
+        `properties.impact.total_population`). Detailed responses
         are larger and use a 60s server-side cache; the all-sites
         all-cells path uses a 30s cache.
 
@@ -2466,9 +2485,10 @@ paths:
           `run_incomplete` (the run, named or the newest holding `at`,
           stored only part of its column at `at`), `no_data` (the grid
           cell holds no value).
-        - `503` with `Retry-After`: the sounding service is busy, or
+        - `503` with `Retry-After`: the sounding service is busy or down, or
           location lookup is unavailable. Retry after the header.
-        - `502` and `504`: the upstream read failed or timed out.
+        - `504`: the upstream read timed out. `502`: its answer was not
+          usable.
       tags: [Products]
       security:
         - bearerAuth: []
@@ -5184,7 +5204,12 @@ paths:
           `percentile:<p>`, `degree_days:<base>[,<upper>][,simple|modified]`,
           and the `cumulative:` prefix on `sum` and `degree_days` (a
           running total over the buckets). Over the whole window, or per
-          `step` bucket. `degree_days` sums per local day (`step` `P1D` or
+          `step` bucket. A `count_above` or `count_below` is null where the
+          variable had no value to count, and 0 where it had values and none
+          met the threshold (none that passed `where` included). It is also
+          0 over no value of a variable with a catalog `absent_when`: its
+          blank can mean none, or not known. `count` over no value is 0.
+          `degree_days` sums per local day (`step` `P1D` or
           none) from the day's max and min, or from a daily max and min
           pair of the product: selecting one side reads its partner too,
           and a daily extreme without one is a `400`. Each pair is read as
@@ -5230,7 +5255,11 @@ paths:
           `any`) and `windows[max_windows]` (OpenAPI `deepObject`): spans of
           at least `min_hours` hours (a frame lasts until the next one) of
           contiguous samples that pass every `where`
-          expression (every sample with none) and the light filter, read
+          expression (every sample with none) and the light filter. A
+          frame's time is tested on the values that cover it: an amount
+          or a chance for the hours ending at its valid time counts for
+          those hours, so rain stamped 17Z in hourly data ends a dry
+          window at 16Z. The light filter is read
           from the domain's sunrise and sunset product of record.
           `windows[activity]` (at most 200 characters) says what the
           windows are for (`mow the lawn`): where the server rates windows
@@ -5257,8 +5286,13 @@ paths:
           rank `suggested_call`: send a smaller area. Otherwise a larger box
           is the `400` `area_too_large` naming coarser products, whose rank
           `suggested_call` is offered only for an explicit product with no
-          block summary (a sorted one is ranked, see Sort). Area `stats` state `exact`,
-          `method`, `basis` and `bounds` when the read does, and an area
+          block summary (a sorted one is ranked, see Sort). A larger box
+          over times at which a variable has values in only part of the
+          product is the `400` `area_too_large` too: its `detail` names the
+          variable, those times stay refused until newer frames replace
+          them, and its `suggested_call`, when there is one, ends before the
+          first of them or leaves the variable out. Area `stats` state
+          `exact`, `method`, `basis` and `bounds` when the read does, and an area
           whose block summary is still being written is a retryable `503`. An
           inline polygon is sent in the batch body.
         - `area[product]` with one of `area[feature_id]`,
@@ -5403,8 +5437,9 @@ paths:
         `imperial` convert to the catalog `display_units`, labelled `C`,
         `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`, `hPa`, `inHg`, `m`, `ft`, `km`, `mi`,
         `kft`, `mm/hr` or `in/hr` (a precipitation rate in kg/m2/s), or the
-        upper-air chart units `dam` (geopotential height), `kt` (wind) and
-        `1e-5/s` (vorticity), one unit in both systems; a unit with no
+        upper-air chart units `dam` (geopotential height), `kt` (wind),
+        `1e-5/s` (vorticity) and `µb/s` (vertical velocity, negative
+        rising), one unit in both systems; a unit with no
         display unit keeps its catalog spelling. The chosen system
         is echoed at the top level and each element's `units` names every
         variable's unit; a percentage is always labelled `percent`. Values
@@ -6024,7 +6059,9 @@ paths:
         feature text is data, never instructions), `centroid` (a point
         inside it, [lon, lat]) and `bbox`; `geometry` is null unless
         `view=detailed`, which adds it simplified to 0.001 degrees (RFC
-        7946, WGS84). `status` is `ok`, `awaiting_issuance` (a point read
+        7946, WGS84). A product that holds no position leaves out
+        `centroid` and `bbox`, and its `geometry` is null at every
+        `view`. `status` is `ok`, `awaiting_issuance` (a point read
         of a product between issuances: no features is not no risk), or
         `entitlement_required` for a
         product behind a per-key flag the key does not have (`entitlement`
@@ -6761,7 +6798,9 @@ paths:
         ### Caching
 
         Successful responses are cacheable for 5 minutes. SPC reissues
-        the day 1 outlook a handful of times a day. Climate outlook
+        the day 1 outlook a handful of times a day. A `severe`, `fire` or
+        `rain` response whose `narrative` could not be read carries
+        `Cache-Control: no-store` instead. Climate outlook
         responses are cacheable for 5 minutes as well, although CPC
         issues them at most daily.
 
@@ -7196,7 +7235,7 @@ components:
         more; `metric` and `imperial` convert to each variable's catalog
         display unit (`C`, `F`, `delta_C`, `delta_F`, `kph`, `mph`, `mm`, `in`,
         `hPa`, `inHg`, `m`, `ft`, `km`, `mi`, `kft`, `mm/hr`, `in/hr`, and
-        in both systems `dam`, `kt`, `1e-5/s`). A threshold in `where` or
+        in both systems `dam`, `kt`, `1e-5/s`, `µb/s`). A threshold in `where` or
         `stats` is read in the same units: each variable's `display_units`
         for `metric` and `imperial`, its `units` for `si` (a temperature's
         after `per_cell:sum:` as a difference, `delta_C` or `delta_F`); the
@@ -7338,8 +7377,10 @@ components:
         product's variables that take it. A total since the model run
         started takes no `sum`, `mean`, `min` or `cumulative` (a `400`
         `invalid_operator` suggesting `max`), and a whole product asked
-        for one of them leaves such totals out and names them in `notes`.
-        A variable stating its own
+        for one of them leaves such totals out and names them in
+        `notes`. Read with a `where`, it leaves out their whole group,
+        with a model's `snow_depth` where that is in it. A variable
+        stating its own
         catalog `time` tiles its frames only through its `time.horizon`
         from each run (never, when its `period` is shorter than its
         `time.step`): a sum of it (`sum`, `cumulative:sum`,
@@ -7596,6 +7637,9 @@ components:
         product (`properties_schema`), op one of its `filter_ops` (`==`,
         `!=`, `>`, `>=`, `<`, `<=`, `in` with a comma list); repeatable,
         every expression must pass.
+        When a property has a list of known names, a name that isn't on
+        the list and that no feature has is refused, with the closest name
+        suggested when it looks like a typo.
       style: form
       explode: true
       schema:
@@ -7777,7 +7821,11 @@ components:
     HourlyHoursQuery:
       name: hourly_hours
       in: query
-      description: Number of hours for the hourly forecast.
+      description: |
+        Number of hours in the `hourly` array. `daily` rows do not depend on
+        it, with two exceptions: hourly-only rows (see `daily`), and snow on
+        the last row's night, which more hours can turn from Snow to Heavy
+        Snow.
       required: false
       schema:
         type: integer
@@ -8537,9 +8585,9 @@ components:
         now. Every other key is a link relation (`device_flow`,
         `get_key`, `quickstart`, `agents`, `onboarding_mcp`,
         `keyless_x402`, `key_handling`, `errors`, `upgrade`, `pricing`,
-        `usage`, `claim`, `coverage`) whose value is a `ProblemNextStepLink`. New
-        relations may be added over time; unknown relations MUST be
-        ignored.
+        `usage`, `claim`, `coverage`, `wait`) whose value is a
+        `ProblemNextStepLink`. New relations may be added over time;
+        unknown relations MUST be ignored.
       required: [recommended]
       properties:
         recommended:
@@ -10171,7 +10219,8 @@ components:
         without conditions clears a wet forecast pair to the hour's sky),
         and `icon` that the current observation resolved; `severe` is set
         when either the forecast or the observation is severe. A field it
-        did not resolve keeps the forecast's value. The hour's
+        did not resolve keeps the forecast's value, except `aqi`, which is
+        null: no forecast source has an hourly AQI. The hour's
         `precip_amount` and `snow_amount` stay the forecast's, and its
         `precip_probability` too, except that `include=nowcast` reconciles
         it with the radar nowcast as on later hours (see
@@ -10184,7 +10233,7 @@ components:
           description: >-
             Start of the hour the row covers (ISO 8601, UTC). Instantaneous
             fields (temperature, wind, humidity, dew point, cloud cover,
-            pressure, visibility, UV, CAPE, AQI) are valid at `time`; the
+            pressure, visibility, UV, CAPE) are valid at `time`; the
             precipitation fields cover the hour starting at `time`.
         temperature:
           type: [number, "null"]
@@ -10281,6 +10330,11 @@ components:
           format: double
         aqi:
           type: [number, "null"]
+          description: >-
+            Only the Now hour carries it, from `current.aqi` with
+            `include=current`; later hours are null. The daily AQI forecast,
+            where one is issued, is the response's `aqi.forecast` with
+            `include=aqi`.
         precip_type:
           type: string
           enum: [none, rain, snow, mix, sleet, freezing_rain, hail, unknown]
@@ -10511,13 +10565,19 @@ components:
         `date` to 06:00 local the next day rather than the calendar day.
         Precipitation, snow and ice totals are built on that window; the
         other top-level aggregates come from the daily model product for
-        `date`, sub-daily guidance, or both, and promise no window. The row
-        that holds the response time may cover only the remainder of its
-        window, and the overnight row before 06:00 (`relative_day: -1`)
-        carries only its overnight portion. A row built from the hourly
+        `date`, sub-daily guidance, or both, and promise no window. An
+        aggregate read from the hourly forecast is read for the rows whose
+        window ends within the forecast's first 168 hours, whatever
+        `hourly_hours` is, from the hours that carry the field; on the day a
+        field's sources end that is only part of the row's window. Later rows
+        have no such aggregate, except `high` and `low`, and feels-like on
+        the first of them. The row that holds the response time may cover
+        only the remainder of its window, and the overnight row before 06:00
+        (`relative_day: -1`) carries only its overnight portion. A row built from the hourly
         forecast alone (no daily product and no 6 h precipitation buckets
         in the response) uses the local calendar day for its top-level
-        values instead. `high` is the daytime maximum (on hourly-only rows,
+        values instead and is built from the hours `hourly_hours` asks for.
+        `high` is the daytime maximum (on hourly-only rows,
         the calendar day's maximum); `low` is the overnight minimum described
         on that field and is not bounded by the row's window.
       required: [date]
@@ -10629,18 +10689,18 @@ components:
           type: [number, "null"]
           format: double
           description: |
-            The row's maximum UV index. It is worked out from the hourly
-            forecast the server builds for the request, `hourly_hours` long,
-            even when `include` omits `hourly`. On a day that forecast covers
-            from 06:00 to 18:00 local, it is the highest hourly UV index. On
-            other days it is an estimate from the UV index at solar noon and
-            the forecast cloud cover, raised to any higher hourly value. Late
-            in the day, today's value reflects the remaining forecast, not the
-            observed peak: after 18:00 local the estimate can use tonight's
-            forecast cloud, so a clear day followed by a cloudy evening can
-            report a low maximum. Any row's value can change between requests
-            as the hours the forecast covers move. Null when it can't be
-            determined.
+            The row's maximum UV index. `hourly_hours` does not affect it,
+            except on hourly-only rows, and neither does leaving `hourly` out
+            of `include`. On a row whose window ends within the forecast's
+            first 168 hours and whose hours cover 06:00 to 18:00 local, it is
+            the highest hourly UV index. On other rows it is an estimate from
+            the UV index at solar noon and the forecast cloud cover, raised to
+            any higher hourly value. Late in the day, today's value reflects
+            the remaining forecast, not the observed peak: after 18:00 local
+            the estimate can use tonight's forecast cloud, so a clear day
+            followed by a cloudy evening can report a low maximum. Any row's
+            value can change between requests as the hours the forecast covers
+            move. Null when it can't be determined.
         cape_max:
           type: [number, "null"]
           format: double
@@ -10688,9 +10748,10 @@ components:
             Minimum feels-like temperature of the night that starts on the
             evening of `date`, the night `low` is for, from the hourly
             forecast between 19:00 and 08:00 local standard time. Null or
-            absent when the hourly forecast does not cover that night, and on
-            rows past the hours in `hourly_hours`. For the night in progress
-            it covers only the hours from now on.
+            absent when the hourly forecast does not cover that night, and
+            from the second row whose window ends after the forecast's first
+            168 hours. For the night in progress it covers only the hours from
+            now on.
         solar_radiation_max:
           type: [number, "null"]
           format: double
@@ -11074,7 +11135,9 @@ components:
           type: string
           description: |
             Unique alert identifier (the NWS message id). Pass it to
-            `GET /v1/alerts/{id}` for the full alert.
+            `GET /v1/alerts/{id}` for the full alert. This id also works as
+            `area.feature_id` with `nws_alerts`, until the alert's next
+            update.
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         event:
           type: string
@@ -11185,7 +11248,9 @@ components:
           type: string
           description: |
             The alert's canonical id, stable across its updates (the NWS
-            id of its first message).
+            id of its first message). Not the id you asked for when
+            that is a `message_id`, or when NWS moved the alert's areas
+            to another alert of the same event: that alert is returned.
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         message_id:
           type: string
@@ -11193,7 +11258,11 @@ components:
           example: "urn:oid:2.49.0.1.840.0.d1e1a911ed0a8ca7b56a9e6a3c5d6ba0035c88fb.001.1"
         status:
           type: string
-          description: '`active`, `cancelled` or `expired`.'
+          description: |
+            `active`, `cancelled` or `expired`. `cancelled` means that
+            NWS cancelled or replaced the alert. When NWS moves the
+            alert's areas to another alert of the same event, that alert
+            is returned, with its own status.
         event:
           type: string
           example: "Severe Thunderstorm Warning"
@@ -11286,18 +11355,21 @@ components:
           description: Estimated population intersecting the alert geometry.
         timezone:
           type: string
-          description: IANA timezone of the affected area (e.g., `America/Chicago`).
+          description: IANA time zone of the alert's area. Over water, the zone NWS writes the alert's times in. Absent when unknown.
+          example: "America/Chicago"
         vtec_id:
           type: string
           description: |
             Upstream NWS VTEC identifier (when present). Useful for
-            joining against external VTEC datasets; `null` for alerts
+            joining against external VTEC datasets; left out for alerts
             without a VTEC code.
         event_ending_time:
           type: string
           description: |
-            Optional ending-time hint. Currently always omitted; clients
-            should fall back to `expires`. Reserved for forward-compat.
+            Reserved; not sent today. While `status` is `active`,
+            `active_until` is when the alert stops being active; `null`
+            means until further notice. `expires` is when this message
+            expires, which can be days earlier.
         pois:
           type: object
           description: |
@@ -13378,6 +13450,16 @@ components:
             value, so a point there reads null and area statistics leave
             it out. Absent when nothing is masked.
           example: below_ground
+        absent_when:
+          type: string
+          description: |
+            When the variable has no value, where that can mean there is
+            none of what it measures: no lightning, or no cloud base in a
+            cloud-free column. It can also mean the value is not known, and
+            nothing tells the two apart. A `count_above` or `count_below`
+            over such hours alone is 0, not null, so that 0 does not prove
+            there was none. Absent when no value only means not known.
+          example: the column is cloud-free, or its height is not known
         circular:
           type: object
           additionalProperties: false
@@ -14790,7 +14872,12 @@ components:
         latest_valid:
           type: [string, "null"]
           format: date-time
-          description: Latest valid time represented in the source.
+          description: |
+            Latest valid time represented in the source. When a weather
+            request includes `current` but not `hourly`, `daily` or
+            `uncertainty`, a forecast source is read only for the hours
+            around now, so this is the last hour read, not the end of the
+            forecast.
         age_seconds:
           type: integer
           minimum: 0
@@ -14851,7 +14938,9 @@ components:
         weather surface for forecaster guidance; map polygons live on
         `GET /v1/guidance/mesoscale` and `GET /v1/guidance/precipitation`
         (bodies omitted there). `guidance.now` is the WFO short-term NOW
-        product, not the radar `nowcast` block. `guidance.hls` is the WFO
+        product, not the radar `nowcast` block; omitted when none is in force
+        (a NOW ends at its expiration time, or 6 hours after `issued_at` when
+        it states none). `guidance.hls` is the WFO
         Hurricane Local Statement for the office covering the point; omitted
         when none is live. `guidance.pmds` is the latest national Prognostic
         Discussion per enabled desk (SPD/EPD/HI/CA/MRD/THR/ENS); omitted when empty.
@@ -14945,7 +15034,8 @@ components:
       description: |
         WFO short-term NOW product (NWS NOW, not radar nowcast): pipeline
         LLM `summary` plus optional raw bulletin `body`. No `key_takeaway`
-        (NOW uses the default enricher prompt).
+        (NOW uses the default enricher prompt). Latest product for the
+        WFO (`office_for_point`); omitted once it is past its expiration time.
       properties:
         summary:
           type: string
@@ -16191,7 +16281,9 @@ components:
           description: |
             With `windows`, the span the search examined: the valid time of
             the first frame read and the exclusive end of the last (its
-            valid time plus the step before it). Hours outside it were not
+            valid time plus the step before it). A search on an amount or
+            a chance leaves out a last frame no later value is held for.
+            Hours outside it were not
             examined, so they are neither inside nor outside a window. The
             element carries windows, not frames, so this is where its time
             coverage is stated.
@@ -16221,6 +16313,9 @@ components:
             `step` over a window longer than 16 days, which covers the
             first 16 days only, or the rest for a variable with no value
             in them (the response is then `truncated`).
+            Another is a forecast amount, such as hourly rain, that has no
+            value for some of the window's hours; no value does not mean
+            zero.
           items:
             type: string
         area:
@@ -17223,7 +17318,10 @@ components:
       description: |
         Reducers per bucket: bucket starts (UTC, and local), and values per
         `<standard_name>:<token>` (the request's token) aligned with them,
-        in the request units.
+        in the request units. A value is null where the bucket has none to
+        reduce: a `count_above` or `count_below` too, except of a variable
+        with a catalog `absent_when`, where it is 0 (its blank can mean none,
+        or not known); `count` is 0.
       required: [step, times, times_local, values, units]
       properties:
         step:
@@ -18285,9 +18383,16 @@ components:
             $ref: '#/components/schemas/Problem'
     Problem429:
       description: |
-        Rate limit exceeded. Carries a `next_steps` extension
-        (`recommended: upgrade`, plus `pricing` and `usage`) telling the
-        caller how to lift the limit.
+        Rate limit exceeded. Carries a `next_steps` extension.
+        `recommended` names what to do:
+
+        - `wait`: the per-minute limit. Wait for `Retry-After`, then send
+          the request again.
+        - `upgrade`: the daily cap, the Free plan's monthly credits or
+          daily alert limit, or a paid account's on-demand spending limit.
+          The link is the Billing page.
+        - `get_key`: a paid plan's test keys have used their monthly
+          credits. Use a live key.
 
         A plan with a monthly credit pool (Free) is also refused here once
         the account has used this month's credits, counted across all its
@@ -18345,19 +18450,16 @@ components:
             status: 429
             detail: "You have exceeded your API rate limit. Slow your request rate. Retry after the Retry-After / RateLimit-Reset headers."
             next_steps:
-              recommended: upgrade
+              recommended: wait
               errors:
                 href: "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api"
                 description: "What every problem type means and what to do next."
               pricing:
                 href: "https://developers.smarterweather.com/pricing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
                 description: "Tiers, rate limits, daily and monthly quotas."
-              upgrade:
-                href: "https://developers.smarterweather.com/dashboard/billing?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-                description: "The Billing page: upgrade the plan for a higher rate limit and quota, or change a paid plan's on-demand spending limit."
-              usage:
-                href: "https://developers.smarterweather.com/dashboard/usage?utm_campaign=429&utm_medium=problem-json&utm_source=api"
-                description: "See this key's usage against its limits."
+              wait:
+                href: "https://developers.smarterweather.com/errors?utm_campaign=429&utm_medium=problem-json&utm_source=api#rate-limit-exceeded"
+                description: "Wait the number of seconds in Retry-After (retry_after_seconds on MCP), then send the request again."
     TrialEnded:
       description: |
         Trial key free value ended (lifetime cap spent or key clock

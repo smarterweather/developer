@@ -2371,6 +2371,16 @@ Rayleigh scattering correction in GOES true color.
 - Obligation: required, on https://smarterweather.com/acknowledgements/
 - Basis: Zenodo record 1288441 (v1.0.1) is licensed CC-BY-4.0. CC BY 4.0 §3(a)(1): the creators, the licence and an indication of modification, which §3(a)(2) lets a page carry; the tables are interpolated in wavelength, so the credit says so.
 
+### NOAA Snow Data Assimilation System (SNODAS), archived by NSIDC
+
+Snow depth over the contiguous US.
+
+- License: Public domain (U.S. Government work)
+- Attribution: National Operational Hydrologic Remote Sensing Center. (2004). Snow Data Assimilation System (SNODAS) Data Products at NSIDC. (G02158, Version 1). [Data Set]. Boulder, Colorado USA. National Snow and Ice Data Center. https://doi.org/10.7265/N5TB14TC. [Subset: snow depth, contiguous United States]. Accessed daily.
+- Terms: https://nsidc.org/data/g02158/versions/1
+- Obligation: required, on https://smarterweather.com/acknowledgements/
+- Basis: NSIDC's data set page: "As a condition of using these data, you must cite the use of this data set." The National Weather Service makes the data (17 U.S.C. §105).
+
 ### timezone-boundary-builder
 
 Time zone boundaries.
