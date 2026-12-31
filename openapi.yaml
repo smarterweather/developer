@@ -5204,7 +5204,12 @@ paths:
           `percentile:<p>`, `degree_days:<base>[,<upper>][,simple|modified]`,
           and the `cumulative:` prefix on `sum` and `degree_days` (a
           running total over the buckets). Over the whole window, or per
-          `step` bucket. `degree_days` sums per local day (`step` `P1D` or
+          `step` bucket. A `count_above` or `count_below` is null where the
+          variable had no value to count, and 0 where it had values and none
+          met the threshold (none that passed `where` included). It is also
+          0 over no value of a variable with a catalog `absent_when`: its
+          blank can mean none, or not known. `count` over no value is 0.
+          `degree_days` sums per local day (`step` `P1D` or
           none) from the day's max and min, or from a daily max and min
           pair of the product: selecting one side reads its partner too,
           and a daily extreme without one is a `400`. Each pair is read as
@@ -13428,6 +13433,16 @@ components:
             value, so a point there reads null and area statistics leave
             it out. Absent when nothing is masked.
           example: below_ground
+        absent_when:
+          type: string
+          description: |
+            When the variable has no value, where that can mean there is
+            none of what it measures: no lightning, or no cloud base in a
+            cloud-free column. It can also mean the value is not known, and
+            nothing tells the two apart. A `count_above` or `count_below`
+            over such hours alone is 0, not null, so that 0 does not prove
+            there was none. Absent when no value only means not known.
+          example: the column is cloud-free, or its height is not known
         circular:
           type: object
           additionalProperties: false
@@ -17286,7 +17301,10 @@ components:
       description: |
         Reducers per bucket: bucket starts (UTC, and local), and values per
         `<standard_name>:<token>` (the request's token) aligned with them,
-        in the request units.
+        in the request units. A value is null where the bucket has none to
+        reduce: a `count_above` or `count_below` too, except of a variable
+        with a catalog `absent_when`, where it is 0 (its blank can mean none,
+        or not known); `count` is 0.
       required: [step, times, times_local, values, units]
       properties:
         step:
