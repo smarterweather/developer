@@ -7815,7 +7815,11 @@ components:
     HourlyHoursQuery:
       name: hourly_hours
       in: query
-      description: Number of hours for the hourly forecast.
+      description: |
+        Number of hours in the `hourly` array. `daily` rows do not depend on
+        it, with two exceptions: hourly-only rows (see `daily`), and snow on
+        the last row's night, which more hours can turn from Snow to Heavy
+        Snow.
       required: false
       schema:
         type: integer
@@ -10555,13 +10559,19 @@ components:
         `date` to 06:00 local the next day rather than the calendar day.
         Precipitation, snow and ice totals are built on that window; the
         other top-level aggregates come from the daily model product for
-        `date`, sub-daily guidance, or both, and promise no window. The row
-        that holds the response time may cover only the remainder of its
-        window, and the overnight row before 06:00 (`relative_day: -1`)
-        carries only its overnight portion. A row built from the hourly
+        `date`, sub-daily guidance, or both, and promise no window. An
+        aggregate read from the hourly forecast is read for the rows whose
+        window ends within the forecast's first 168 hours, whatever
+        `hourly_hours` is, from the hours that carry the field; on the day a
+        field's sources end that is only part of the row's window. Later rows
+        have no such aggregate, except `high` and `low`, and feels-like on
+        the first of them. The row that holds the response time may cover
+        only the remainder of its window, and the overnight row before 06:00
+        (`relative_day: -1`) carries only its overnight portion. A row built from the hourly
         forecast alone (no daily product and no 6 h precipitation buckets
         in the response) uses the local calendar day for its top-level
-        values instead. `high` is the daytime maximum (on hourly-only rows,
+        values instead and is built from the hours `hourly_hours` asks for.
+        `high` is the daytime maximum (on hourly-only rows,
         the calendar day's maximum); `low` is the overnight minimum described
         on that field and is not bounded by the row's window.
       required: [date]
@@ -10673,18 +10683,18 @@ components:
           type: [number, "null"]
           format: double
           description: |
-            The row's maximum UV index. It is worked out from the hourly
-            forecast the server builds for the request, `hourly_hours` long,
-            even when `include` omits `hourly`. On a day that forecast covers
-            from 06:00 to 18:00 local, it is the highest hourly UV index. On
-            other days it is an estimate from the UV index at solar noon and
-            the forecast cloud cover, raised to any higher hourly value. Late
-            in the day, today's value reflects the remaining forecast, not the
-            observed peak: after 18:00 local the estimate can use tonight's
-            forecast cloud, so a clear day followed by a cloudy evening can
-            report a low maximum. Any row's value can change between requests
-            as the hours the forecast covers move. Null when it can't be
-            determined.
+            The row's maximum UV index. `hourly_hours` does not affect it,
+            except on hourly-only rows, and neither does leaving `hourly` out
+            of `include`. On a row whose window ends within the forecast's
+            first 168 hours and whose hours cover 06:00 to 18:00 local, it is
+            the highest hourly UV index. On other rows it is an estimate from
+            the UV index at solar noon and the forecast cloud cover, raised to
+            any higher hourly value. Late in the day, today's value reflects
+            the remaining forecast, not the observed peak: after 18:00 local
+            the estimate can use tonight's forecast cloud, so a clear day
+            followed by a cloudy evening can report a low maximum. Any row's
+            value can change between requests as the hours the forecast covers
+            move. Null when it can't be determined.
         cape_max:
           type: [number, "null"]
           format: double
@@ -10732,9 +10742,10 @@ components:
             Minimum feels-like temperature of the night that starts on the
             evening of `date`, the night `low` is for, from the hourly
             forecast between 19:00 and 08:00 local standard time. Null or
-            absent when the hourly forecast does not cover that night, and on
-            rows past the hours in `hourly_hours`. For the night in progress
-            it covers only the hours from now on.
+            absent when the hourly forecast does not cover that night, and
+            from the second row whose window ends after the forecast's first
+            168 hours. For the night in progress it covers only the hours from
+            now on.
         solar_radiation_max:
           type: [number, "null"]
           format: double
