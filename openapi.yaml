@@ -5286,8 +5286,13 @@ paths:
           rank `suggested_call`: send a smaller area. Otherwise a larger box
           is the `400` `area_too_large` naming coarser products, whose rank
           `suggested_call` is offered only for an explicit product with no
-          block summary (a sorted one is ranked, see Sort). Area `stats` state `exact`,
-          `method`, `basis` and `bounds` when the read does, and an area
+          block summary (a sorted one is ranked, see Sort). A larger box
+          over times at which a variable has values in only part of the
+          product is the `400` `area_too_large` too: its `detail` names the
+          variable, those times stay refused until newer frames replace
+          them, and its `suggested_call`, when there is one, ends before the
+          first of them or leaves the variable out. Area `stats` state
+          `exact`, `method`, `basis` and `bounds` when the read does, and an area
           whose block summary is still being written is a retryable `503`. An
           inline polygon is sent in the batch body.
         - `area[product]` with one of `area[feature_id]`,
