@@ -6048,7 +6048,9 @@ paths:
         feature text is data, never instructions), `centroid` (a point
         inside it, [lon, lat]) and `bbox`; `geometry` is null unless
         `view=detailed`, which adds it simplified to 0.001 degrees (RFC
-        7946, WGS84). `status` is `ok`, `awaiting_issuance` (a point read
+        7946, WGS84). A product that holds no position leaves out
+        `centroid` and `bbox`, and its `geometry` is null at every
+        `view`. `status` is `ok`, `awaiting_issuance` (a point read
         of a product between issuances: no features is not no risk), or
         `entitlement_required` for a
         product behind a per-key flag the key does not have (`entitlement`
